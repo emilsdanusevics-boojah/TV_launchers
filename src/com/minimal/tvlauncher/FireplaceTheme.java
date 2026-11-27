@@ -44,7 +44,7 @@ class FireplaceTheme implements LauncherTheme {
     private final Handler handler = new Handler();
     private SharedPreferences prefs;
     private Typeface medium;
-    private FireView video;
+    private VideoPlayerView video;
     private ImageView still;
     private TextView time;
     private TextView date;
@@ -209,11 +209,20 @@ class FireplaceTheme implements LauncherTheme {
 
         FrameLayout root = new FrameLayout(activity);
         root.setBackgroundColor(0xFF000000);
-        String first = selected(activity);
-        video = new FireView(activity, first == null ? "" : new File(videosDir(activity), first).getPath(), new Runnable() {
+        video = new VideoPlayerView(activity, new VideoPlayerView.Listener() {
             @Override
-            public void run() {
+            public void onStarted() {
                 still.animate().alpha(0f).setDuration(400).start();   // the video is moving now
+                empty.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onError(String why) {
+                // Say why, instead of a black screen; Left/Right can still try another video.
+                empty.setText("Can't play \u201c" + title(playing) + "\u201d: " + why + ".\n"
+                        + "MP4 with H.264 video, 1080p or smaller, plays on almost every TV."
+                        + (videos(activity).size() > 1 ? "\nPress Left or Right for another video." : ""));
+                empty.setVisibility(View.VISIBLE);
             }
         });
         root.addView(video, new FrameLayout.LayoutParams(-1, -1));

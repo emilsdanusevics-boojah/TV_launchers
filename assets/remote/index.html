@@ -624,6 +624,12 @@ function renderVideos() {
     }
     const t = document.createElement("span");
     t.textContent = v.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ") + " · " + Math.round(v.size / 1048576) + " MB" + (v.selected ? " · playing" : "");
+    const fmt = document.createElement("small");
+    fmt.style.display = "block";
+    fmt.style.color = v.playable ? "var(--muted)" : "#d9534f";
+    fmt.textContent = v.codec + (v.width ? " · " + v.width + "×" + v.height : "")
+      + (v.playable ? "" : " · this TV can't decode it. Convert to MP4 (H.264, 1080p) and upload again");
+    t.appendChild(fmt);
     pick.appendChild(t);
     pick.onclick = async () => {
       state = await api("POST", "/api/video/select?name=" + encodeURIComponent(v.name));
@@ -661,7 +667,8 @@ $("videoFiles").onchange = (e) => {
     if (xhr.status === 200) {
       state = JSON.parse(xhr.responseText);
       render();
-      toast("Uploaded " + f.name);
+      const up = (state.videos || []).find((v) => f.name.includes(v.name.replace(/\.[^.]+$/, "")) || v.name === f.name);
+      toast(up && !up.playable ? "Uploaded, but this TV can't decode " + up.codec + " " + up.width + "×" + up.height : "Uploaded " + f.name);
     } else {
       toast(xhr.responseText || "Upload failed");
     }

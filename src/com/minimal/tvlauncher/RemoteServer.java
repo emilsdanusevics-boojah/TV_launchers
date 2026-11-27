@@ -493,8 +493,12 @@ class RemoteServer extends Thread {
         JSONArray videos = new JSONArray();
         String selected = FireplaceTheme.selected(context);
         for (File f : FireplaceTheme.videos(context)) {
-            videos.put(new JSONObject().put("name", f.getName()).put("size", f.length())
-                    .put("selected", f.getName().equals(selected)).put("still", FireplaceTheme.still(f).isFile()));
+            JSONObject v = new JSONObject().put("name", f.getName()).put("size", f.length())
+                    .put("selected", f.getName().equals(selected)).put("still", FireplaceTheme.still(f).isFile());
+            String[] info = videoInfo(f);
+            v.put("codec", info[0]).put("width", Integer.parseInt(info[1])).put("height", Integer.parseInt(info[2]))
+                    .put("playable", Boolean.parseBoolean(info[3]));
+            videos.put(v);
         }
         state.put("videos", videos);
         File vdir = FireplaceTheme.videosDir(context);
@@ -580,6 +584,61 @@ class RemoteServer extends Thread {
         }
         Remote.settingsChanged();
         sendJson(out, state());
+    }
+
+    private final Map<String, String[]> videoInfos = new java.util.HashMap<String, String[]>();
+
+    /**
+     * What's inside a video: {codec name, width, height, whether this TV has a decoder for it}.
+     * Read from the file's header once (and remembered by name and size).
+     */
+    private synchronized String[] videoInfo(File f) {
+        String key = f.getName() + ":" + f.length();
+        String[] cached = videoInfos.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        String[] out = {"unknown", "0", "0", "false"};
+        android.media.MediaExtractor x = new android.media.MediaExtractor();
+        try {
+            x.setDataSource(f.getPath());
+            for (int i = 0; i < x.getTrackCount(); i++) {
+                android.media.MediaFormat fmt = x.getTrackFormat(i);
+                String mime = fmt.getString(android.media.MediaFormat.KEY_MIME);
+                if (mime == null || !mime.startsWith("video/")) {
+                    continue;
+                }
+                out[0] = codecName(mime);
+                out[1] = String.valueOf(fmt.containsKey(android.media.MediaFormat.KEY_WIDTH) ? fmt.getInteger(android.media.MediaFormat.KEY_WIDTH) : 0);
+                out[2] = String.valueOf(fmt.containsKey(android.media.MediaFormat.KEY_HEIGHT) ? fmt.getInteger(android.media.MediaFormat.KEY_HEIGHT) : 0);
+                // Lollipop's check refuses any format that names a frame rate: leave it out.
+                if (fmt.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) {
+                    fmt.setString(android.media.MediaFormat.KEY_FRAME_RATE, null);
+                }
+                android.media.MediaCodecList codecs = new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+                out[3] = String.valueOf(codecs.findDecoderForFormat(fmt) != null);
+                break;
+            }
+        } catch (Throwable ignored) {
+            out[0] = "unreadable";
+        } finally {
+            x.release();
+        }
+        videoInfos.put(key, out);
+        return out;
+    }
+
+    private static String codecName(String mime) {
+        switch (mime) {
+            case "video/avc": return "H.264";
+            case "video/hevc": return "HEVC (H.265)";
+            case "video/x-vnd.on2.vp9": return "VP9";
+            case "video/x-vnd.on2.vp8": return "VP8";
+            case "video/av01": return "AV1";
+            case "video/dolby-vision": return "Dolby Vision";
+            case "video/mp4v-es": return "MPEG-4";
+            default: return mime.substring("video/".length());
+        }
     }
 
     private static void makeStill(File video) {

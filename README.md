@@ -32,7 +32,7 @@ adb shell settings put secure screensaver_components com.minimal.tvlauncher/.Apa
 
 Your own videos, filling the screen and looping: a fire, rain on a window, an aquarium, whatever you like. Upload them on the phone page (**Fireplace videos**) and pick the one to play there; on the TV, **Left/Right** switch between them while the app strip is hidden (the name shows for a moment), and the gear menu has **Video** too. The choice is remembered. The clock sits dim in the corner; any other button brings up the app strip, which fades after 10 seconds.
 
-Videos play silently. MP4 (H.264) at 1080p or less plays most smoothly; a clip that starts and ends on the same frame loops without a visible jump. Until there's a video, the screen says how to add one, and Autopilot uses Apartment instead.
+Videos play silently, through Android's own media player. If the TV can't decode one, the screen says why instead of staying black, and the phone page shows each video's format (e.g. "HEVC (H.265) · 3840×2160") with a warning when this TV has no decoder for it. MP4 (H.264) at 1080p or less plays on almost every TV; a clip that starts and ends on the same frame loops without a visible jump. Until there's a video, the screen says how to add one, and Autopilot uses Apartment instead.
 
 ## Monkey Island
 
