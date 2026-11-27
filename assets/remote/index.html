@@ -53,6 +53,9 @@
   .empty { color: var(--muted); font-size: 14px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
   .row select { min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line, #444); background: var(--chip); color: inherit; font: inherit; flex: 1; max-width: 16em; }
+  .video .videopick { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; padding: 6px; background: var(--chip); }
+  .video .videopick img { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; }
+  .video.on .videopick { outline: 2px solid var(--accent); }
   .row .seg { flex: 1; max-width: 16em; grid-template-columns: 1fr 1fr; }
   .row input[type=text] { min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line, #444); background: var(--chip); color: inherit; font: inherit; flex: 1; min-width: 8em; }
   .row input[type=number] { min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line, #444); background: var(--chip); color: inherit; font: inherit; }
@@ -68,6 +71,7 @@
   .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
   .status { font-size: 15px; margin: 12px 0 0; }
   .status.bad { color: var(--danger); }
+  [hidden] { display: none !important; }
   progress { display: block; width: 100%; height: 8px; margin-top: 12px; accent-color: var(--accent); }
   #permission button { width: 100%; margin-top: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
   #toast {
@@ -106,33 +110,9 @@
   </section>
 
   <section>
-    <h2>Play tiles</h2>
-    <div id="play"></div>
-    <div class="row">
-      <input type="text" id="playLabel" maxlength="40" placeholder="Name, e.g. Evening playlist" aria-label="Tile name">
-      <select id="playApp" aria-label="App"></select>
-    </div>
-    <div class="row">
-      <input type="text" id="playLink" maxlength="500" placeholder="Link (optional), e.g. spotify:playlist:…" aria-label="Link">
-    </div>
-    <div class="row">
-      <select id="playLimit" aria-label="Time limit">
-        <option value="0">No time limit</option>
-        <option value="15">15 min limit</option>
-        <option value="30">30 min limit</option>
-        <option value="45">45 min limit</option>
-        <option value="60">1 hour limit</option>
-        <option value="90">1½ hour limit</option>
-      </select>
-      <button type="button" id="playAdd">Add tile</button>
-    </div>
-    <p class="hint">Big tiles for the Play launcher, up to six, each starting something in one press. Without a link a tile opens the app. With one it opens straight to that link in the app, for example a Spotify playlist (in Spotify on your phone: Share → Copy link) or a YouTube channel. A time limit starts a kitchen timer when the tile is pressed (handy for kids' shows). ▶ tries a tile on the TV straight away, to check its link. With no tiles set up, Play shows one per home-screen app.</p>
-  </section>
-
-  <section>
     <h2>Automatic</h2>
     <div id="auto"></div>
-    <p class="hint"><b>Autopilot</b> picks the launcher by itself when the home screen comes back or ambient mode starts: one by day, another after sunset, another on red days. Choosing a launcher by hand wins until the next change. <b>Evening light</b> warms and dims the screen after sunset. At <b>bedtime</b>, if nobody's using the TV, it fades to black over ten minutes. <b>Weather on Photos</b>: rain on the glass, snow, frost below 0°, and holiday sparks. When music plays over the Fireplace, Window or Apartment launcher, a <b>small record</b> turns in the corner instead of the full Vinyl screen.</p>
+    <p class="hint"><b>Autopilot</b> picks the launcher by itself when the home screen comes back, or after ten minutes without the remote: Rīts until 11:00, then one by day and another after sunset (the Fireplace only once it has a video). Choosing a launcher by hand wins until the next change. <b>Evening light</b> warms and dims the screen after sunset. When music plays over the Fireplace or Apartment launcher, a <b>small record</b> turns in the corner instead of the full Vinyl screen.</p>
   </section>
 
   <section>
@@ -155,13 +135,7 @@
       <select id="noteDay" aria-label="Day" hidden></select>
       <button type="button" id="addNote">Add note</button>
     </div>
-    <p class="hint">Shown under the clock on the Photos launcher. Name days and birthdays appear the day before ("Tomorrow: Dad's name day") and on the day. Weekly and monthly notes also appear the day before and on the day. In ambient mode the Monkey Island pirate reminds you of today's.</p>
-  </section>
-
-  <section>
-    <h2>Ambient mode</h2>
-    <div class="seg" id="ambient"></div>
-    <p class="hint">After this long without the remote, the launcher puts its buttons away and shows only its picture and a small clock (on Monkey Island, a pirate takes a walk). Any button brings it back.</p>
+    <p class="hint">Shown on Rīts and under the clock on Apartment. Name days and birthdays appear the day before ("Tomorrow: Dad's name day") and on the day. Weekly and monthly notes also appear the day before and on the day.</p>
   </section>
 
   <section>
@@ -175,38 +149,24 @@
   </section>
 
   <section>
-    <h2>Photos</h2>
-    <div class="grid photos" id="photos"></div>
-    <div class="row">
-      <label for="photoFrom">From</label>
-      <input type="text" id="photoFrom" maxlength="40" placeholder="Your name (optional)" autocomplete="given-name">
-    </div>
-    <label class="upload"><input type="file" id="photoFiles" accept="image/*" multiple><span>Upload photos</span></label>
-    <p class="hint">For the Photos launcher, a new one every 45 seconds. New photos are shown first, with "from" and your name. About once an hour it shows one taken this week in an earlier year. Otherwise it favours photos that suit the moment: the same time of year, snowy ones when it snows, warm ones in the evening. Landscape photos look best. With none uploaded it shows its built-in photos.</p>
+    <h2>Fireplace videos</h2>
+    <div id="videos"></div>
+    <label class="upload"><input type="file" id="videoFiles" accept="video/*,.mp4,.m4v,.mov,.mkv,.webm"><span>Upload a video</span></label>
+    <progress id="videoProgress" max="1" value="0" hidden style="width: 100%; margin-top: 10px"></progress>
+    <p class="hint">Your own videos for the Fireplace launcher, looping and silent: a fire, rain on a window, an aquarium. Tap one to play it on the TV. On the TV, Left and Right switch between them while the app strip is hidden. MP4 (H.264) at 1080p or less plays best; a loop that starts and ends on the same frame looks seamless. Keep the TV on the home screen while uploading.</p>
   </section>
 
   <section>
     <h2>Monkey Island backgrounds</h2>
     <div class="grid" id="backgrounds"></div>
     <label class="upload"><input type="file" id="files" accept="image/*" multiple><span>Upload images</span></label>
-    <p class="hint">Shown in name order, changing every 5 minutes. Pixel art stays sharp; scenes of about 320×144 fit best. Ambient mode's pirate walks through these too, with his feet 90% of the way down; to choose the row, end the name with _g and the row number, e.g. dock_g130.png.</p>
-  </section>
-
-  <section>
-    <h2>Monkey Island ambient walker</h2>
-    <div id="pirate"></div>
-    <div class="row">
-      <label for="frames">Frames</label>
-      <input type="number" id="frames" min="1" max="99" value="6" inputmode="numeric" style="width: 5em">
-      <label class="upload"><input type="file" id="pirateFile" accept="image/png,image/gif,image/webp,.zip,application/zip"><span>Upload sprite sheet or ZIP</span></label>
-    </div>
-    <p class="hint">Replaces the built-in pirate in ambient mode, at its own pixel size (about 30–80 px tall; bigger is shrunk). A flat background colour is made transparent. Takes effect the next time ambient mode starts.<br><b>A sheet:</b> one row of equal walking frames facing right, plus the number of frames.<br><b>A ZIP of separate frames</b> (the frame count is ignored): name each by direction and number, e.g. <code>walk_right_1.png</code>…, <code>walk_left_1.png</code>…, and optionally <code>walk_front_1.png</code> (he faces you when he stops and talks) and <code>walk_back_1.png</code> (he looks into the scene). Left or right alone is enough; the other side is mirrored.</p>
+    <p class="hint">Shown in name order, changing every 5 minutes. Pixel art stays sharp; scenes of about 320×144 fit best.</p>
   </section>
 
   <section>
     <h2>Videos on the TV</h2>
     <div id="scenes"></div>
-    <p class="hint">The Apartment, Window and late-evening Fireplace videos aren't in the app. The TV downloads them the first time they're needed. Download them ahead of time here, or delete them to free space: the launcher then shows a still and downloads again when next opened.</p>
+    <p class="hint">The Apartment room videos aren't in the app. The TV downloads them the first time they're needed. Download them ahead of time here, or delete them to free space: the launcher then shows a still and downloads again when next opened.</p>
   </section>
 
   <section>
@@ -271,53 +231,10 @@ function render() {
   // People & notes
   renderBoard();
 
-  // Timers and Play tiles
+  // Timers, videos
   renderTimers();
-  renderPlay();
+  renderVideos();
   renderScenes();
-
-  // Ambient walker
-  const pir = $("pirate");
-  pir.innerHTML = "";
-  if (state.pirate) {
-    const fig = document.createElement("figure");
-    const img = document.createElement("img");
-    img.src = "/api/pirate?v=" + encodeURIComponent(state.pirate);
-    img.alt = "Uploaded walk sprite sheet";
-    img.style.imageRendering = "pixelated";
-    img.style.width = "100%";
-    img.style.background = "#334";
-    fig.appendChild(img);
-    const del = document.createElement("button");
-    del.type = "button";
-    del.textContent = "Remove";
-    del.onclick = async () => {
-      state = await api("DELETE", "/api/pirate");
-      render();
-      toast("Back to the built-in pirate");
-    };
-    fig.appendChild(del);
-    pir.appendChild(fig);
-  } else {
-    pir.innerHTML = '<p class="empty">None yet. Ambient mode uses the built-in pirate.</p>';
-  }
-
-  // Ambient mode
-  const amb = $("ambient");
-  amb.innerHTML = "";
-  for (const m of [0, 2, 5, 10, 15]) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = m === 0 ? "Off" : m + " min";
-    b.className = m === state.ambientMinutes ? "on" : "";
-    b.setAttribute("aria-pressed", String(m === state.ambientMinutes));
-    b.onclick = async () => {
-      state = await api("POST", "/api/ambient", { minutes: m });
-      render();
-      toast(m === 0 ? "Ambient mode is off" : "Ambient mode after " + m + " minutes");
-    };
-    amb.appendChild(b);
-  }
 
   // Apps
   const labels = Object.fromEntries(state.installed.map((a) => [a.pkg, a.label]));
@@ -359,8 +276,7 @@ function render() {
   }
   $("addButton").disabled = select.options.length === 0;
 
-  // Photos and backgrounds
-  images($("photos"), state.photos || [], "/api/photo", "None yet. The Photos launcher shows its built-in photos of Riga.");
+  // Backgrounds
   images($("backgrounds"), state.backgrounds, "/api/background", "None yet. The launcher shows its built-in scene.");
 }
 
@@ -427,25 +343,7 @@ $("addButton").onclick = () => {
   }
 };
 
-$("pirateFile").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  const isZip = /\.zip$/i.test(file.name);
-  const frames = isZip ? 1 : parseInt($("frames").value, 10);
-  if (!(frames >= 1 && frames <= 99)) { toast("Frames must be 1 to 99"); return; }
-  try {
-    state = await api("POST", "/api/pirate?frames=" + frames + "&name=" + encodeURIComponent(file.name), file, isZip ? "application/zip" : (file.type || "image/png"));
-    render();
-    toast(isZip ? "Walk frames uploaded" : "Sprite sheet uploaded");
-  } catch (err) {
-    toast("Couldn't upload: " + err.message);
-  }
-});
-
-// ---- Downloaded videos ----
-
-const SCENE_NAMES = { apartment: "Apartment room", window: "Window views", fireplace: "Fireplace embers" };
+const SCENE_NAMES = { apartment: "Apartment room" };
 function renderScenes() {
   const box = $("scenes");
   box.innerHTML = "";
@@ -528,71 +426,6 @@ $("timerStart").onclick = () => {
   const m = parseFloat($("timerMinutes").value);
   if (!(m > 0 && m <= 240)) { toast("1 to 240 minutes"); return; }
   startTimer(m);
-};
-
-// ---- Play tiles ----
-
-async function savePlay(message) {
-  try {
-    state = await api("POST", "/api/play", state.play);
-    render();
-    toast(message);
-  } catch (err) {
-    toast(err.message);
-    state = await api("GET", "/api/state");
-    render();
-  }
-}
-
-function renderPlay() {
-  const tiles = state.play || [];
-  state.play = tiles;
-  const labels = Object.fromEntries(state.installed.map((a) => [a.pkg, a.label]));
-  const box = $("play");
-  box.innerHTML = "";
-  if (!tiles.length) box.innerHTML = '<p class="empty">No tiles yet. Play shows your home-screen apps until you add some.</p>';
-  tiles.forEach((t, i) => {
-    const r = document.createElement("div");
-    r.className = "row";
-    const name = document.createElement("span");
-    name.style.flex = "1";
-    name.textContent = t.label + " · " + (labels[t.pkg] || t.pkg) + (t.link ? " · link" : "") + (t.minutes ? " · " + t.minutes + " min" : "");
-    const tryIt = button("▶", "Try on the TV", false, async () => {
-      try {
-        await api("POST", "/api/play/try?index=" + i);
-        toast("Started on the TV");
-      } catch (err) {
-        toast(err.message);
-      }
-    });
-    const up = button("↑", "Move up", i === 0, () => { tiles.splice(i - 1, 0, tiles.splice(i, 1)[0]); savePlay("Moved"); });
-    const del = button("✕", "Remove", false, () => { tiles.splice(i, 1); savePlay("Removed"); });
-    r.append(name, tryIt, up, del);
-    box.appendChild(r);
-  });
-  const sel = $("playApp");
-  if (!sel.options.length) {
-    for (const a of [...state.installed].sort((x, y) => x.label.localeCompare(y.label))) {
-      const o = document.createElement("option");
-      o.value = a.pkg;
-      o.textContent = a.label;
-      sel.appendChild(o);
-    }
-  }
-  $("playAdd").disabled = tiles.length >= 6;
-}
-
-$("playAdd").onclick = () => {
-  const label = $("playLabel").value.trim();
-  const pkg = $("playApp").value;
-  if (!label || !pkg) { toast("Give the tile a name and an app"); return; }
-  let link = $("playLink").value.trim();
-  // A Spotify share link becomes a link the TV's Spotify app opens directly.
-  const m = link.match(/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album|artist|track|show|episode)\/([A-Za-z0-9]+)/);
-  if (m) link = "spotify:" + m[1] + ":" + m[2];
-  state.play.push({ label, pkg, link, minutes: parseInt($("playLimit").value, 10) || 0 });
-  $("playLabel").value = $("playLink").value = "";
-  savePlay("Added " + label);
 };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -680,11 +513,6 @@ $("addNote").onclick = () => {
   saveBoard("Note added");
 };
 
-try { $("photoFrom").value = localStorage.getItem("photoFrom") || ""; } catch (e) { /* private mode */ }
-$("photoFrom").addEventListener("change", () => {
-  try { localStorage.setItem("photoFrom", $("photoFrom").value.trim()); } catch (e) { /* private mode */ }
-});
-
 function renderAuto() {
   const a = state.auto;
   const box = $("auto");
@@ -733,23 +561,11 @@ function renderAuto() {
     row(label, sel);
   };
   toggle("autopilot", "Autopilot");
-  pick("autopilot_morning", "Mornings", ["none", "Same as by day"]);
+  pick("autopilot_morning", "Until 11:00", ["none", "Same as by day"]);
   pick("autopilot_day", "By day");
   pick("autopilot_evening", "After sunset");
   pick("autopilot_weather", "Rainy evenings", ["none", "Same as after sunset"]);
-  pick("autopilot_holiday", "On red days", ["none", "Same as the time of day"]);
   toggle("day_arc", "Evening light");
-  const bed = document.createElement("select");
-  for (const h of [-1, 21, 22, 23, 0, 1]) {
-    const o = document.createElement("option");
-    o.value = h;
-    o.textContent = h < 0 ? "Off" : String(h).padStart(2, "0") + ":00";
-    o.selected = a.bedtime === h;
-    bed.appendChild(o);
-  }
-  bed.onchange = () => save({ bedtime: parseInt(bed.value, 10) }, "Bedtime: " + bed.options[bed.selectedIndex].text);
-  row("Bedtime", bed);
-  toggle("photo_effects", "Weather on Photos");
   const music = document.createElement("div");
   music.className = "seg";
   for (const [v, t] of [["corner", "Small record"], ["full", "Full Vinyl"]]) {
@@ -761,7 +577,7 @@ function renderAuto() {
     b.onclick = () => save({ music_overlay: v }, "Music over the cozy launchers: " + t.toLowerCase());
     music.appendChild(b);
   }
-  row("Music over Fireplace, Window & Apartment", music);
+  row("Music over Fireplace & Apartment", music);
 }
 
 async function upload(e, endpoint) {
@@ -771,10 +587,7 @@ async function upload(e, endpoint) {
     const f = files[i];
     toast("Uploading " + (i + 1) + " of " + files.length + "…");
     try {
-      let url = endpoint + "?name=" + encodeURIComponent(f.name);
-      if (endpoint === "/api/photo") {
-        url += "&from=" + encodeURIComponent($("photoFrom").value.trim()) + "&taken=" + (f.lastModified || 0);
-      }
+      const url = endpoint + "?name=" + encodeURIComponent(f.name);
       state = await api("POST", url, f, f.type || "application/octet-stream");
     } catch (err) {
       toast("Couldn't upload " + f.name);
@@ -785,7 +598,77 @@ async function upload(e, endpoint) {
   toast(files.length === 1 ? "Uploaded" : "Uploaded " + files.length + " images");
 }
 $("files").onchange = (e) => upload(e, "/api/background");
-$("photoFiles").onchange = (e) => upload(e, "/api/photo");
+
+// ---- Fireplace videos ----
+
+function renderVideos() {
+  const box = $("videos");
+  box.innerHTML = "";
+  const list = state.videos || [];
+  if (!list.length) {
+    box.innerHTML = '<p class="empty">No videos yet. The Fireplace launcher asks for one until you upload it.</p>';
+    return;
+  }
+  for (const v of list) {
+    const r = document.createElement("div");
+    r.className = "row video" + (v.selected ? " on" : "");
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.className = "videopick";
+    pick.setAttribute("aria-pressed", String(v.selected));
+    if (v.still) {
+      const img = document.createElement("img");
+      img.src = "/api/video/still?name=" + encodeURIComponent(v.name) + "&s=" + v.size;
+      img.alt = "";
+      pick.appendChild(img);
+    }
+    const t = document.createElement("span");
+    t.textContent = v.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ") + " · " + Math.round(v.size / 1048576) + " MB" + (v.selected ? " · playing" : "");
+    pick.appendChild(t);
+    pick.onclick = async () => {
+      state = await api("POST", "/api/video/select?name=" + encodeURIComponent(v.name));
+      render();
+      toast("Playing on the TV");
+    };
+    const del = button("✕", "Delete", false, async () => {
+      if (!confirm("Delete " + v.name + " from the TV?")) return;
+      state = await api("DELETE", "/api/video?name=" + encodeURIComponent(v.name));
+      render();
+      toast("Deleted");
+    });
+    r.append(pick, del);
+    box.appendChild(r);
+  }
+}
+
+$("videoFiles").onchange = (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (state.freeSpace && f.size + 100 * 1048576 > state.freeSpace) {
+    toast("Not enough space on the TV (" + Math.round(state.freeSpace / 1048576) + " MB free)");
+    return;
+  }
+  const bar = $("videoProgress");
+  bar.hidden = false;
+  bar.value = 0;
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/video?name=" + encodeURIComponent(f.name));
+  xhr.setRequestHeader("Content-Type", f.type || "video/mp4");
+  xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) bar.value = ev.loaded / ev.total; };
+  xhr.onload = () => {
+    bar.hidden = true;
+    if (xhr.status === 200) {
+      state = JSON.parse(xhr.responseText);
+      render();
+      toast("Uploaded " + f.name);
+    } else {
+      toast(xhr.responseText || "Upload failed");
+    }
+  };
+  xhr.onerror = () => { bar.hidden = true; toast("The connection to the TV dropped"); };
+  xhr.send(f);
+};
 
 // ---- Updating the launcher ----
 

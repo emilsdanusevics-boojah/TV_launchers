@@ -17,7 +17,7 @@ import java.util.Random;
 
 /**
  * The TV's screensaver, Apartment style: the turning flat over the live Riga sky (with the
- * evening lamps and holiday decorations, as on the home screen) and a large, dim clock.
+ * evening lamps, as on the home screen) and a large, dim clock.
  * The clock drifts a little every minute so nothing stays in one place on the screen.
  *
  * Chosen in the TV's settings under Screen saver (the Apartment launcher's Settings menu has
@@ -33,7 +33,6 @@ public class ApartmentDream extends DreamService {
     private LinearLayout clock;
     private TextView time;
     private TextView date;
-    private TextView greeting;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -88,17 +87,12 @@ public class ApartmentDream extends DreamService {
         date = text(medium, 16, 0xFFECEBE8);
         date.setLetterSpacing(0.14f);
         date.setAllCaps(true);
-        greeting = text(medium, 16, 0xFFD4A464);
-        greeting.setVisibility(View.GONE);
         clock.addView(time);
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-2, -2);
         under.topMargin = dp(8);
         under.leftMargin = dp(6);
         clock.addView(date, under);
-        LinearLayout.LayoutParams under2 = new LinearLayout.LayoutParams(under);
-        under2.topMargin = dp(6);
-        clock.addView(greeting, under2);
-        for (TextView t : new TextView[] {time, date, greeting}) {
+        for (TextView t : new TextView[] {time, date}) {
             t.setShadowLayer(dp(8), 0, dp(1), 0x99000000);
         }
         FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
@@ -111,11 +105,6 @@ public class ApartmentDream extends DreamService {
     @Override
     public void onDreamingStarted() {
         super.onDreamingStarted();
-        Holidays.Day day = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("holidays", true) ? Holidays.today() : null;
-        orbit.setHoliday(day);
-        greeting.setText(day != null ? day.greeting : "");
-        greeting.setTextColor(day != null ? day.textColor() : 0xFFD4A464);
-        greeting.setVisibility(day != null ? View.VISIBLE : View.GONE);
         orbit.onResume();
         tick.run();
         weatherTimer.run();

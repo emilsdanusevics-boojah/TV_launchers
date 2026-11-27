@@ -44,7 +44,7 @@ final class VideoLoop implements Runnable {
      */
     VideoLoop(Context context, String path, Surface surface, long atUs) throws Exception {
         this.surface = surface;
-        java.io.File downloaded = Scenes.file(context, path);
+        java.io.File downloaded = path.startsWith("/") ? new java.io.File(path) : Scenes.file(context, path);
         if (downloaded.isFile()) {
             extractor.setDataSource(downloaded.getPath());   // fetched from GitHub (see Scenes)
         } else {

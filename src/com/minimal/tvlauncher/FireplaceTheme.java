@@ -1,11 +1,10 @@
 package com.minimal.tvlauncher;
 
+import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.AssetFileDescriptor;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.media.MediaPlayer;
 import android.os.Handler;
 import android.text.format.DateFormat;
 import android.view.Gravity;
@@ -17,73 +16,45 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * A cozy launcher: a crackling fire filling the screen (a pre-rendered loop, see
- * web/fireplace.html), the clock dim in the corner, and, if chosen, the quiet sound of the
- * fire or of rain. The apps stay out of the way: any button on the remote brings up the app
- * strip, which fades away again after a few seconds without a press.
- *
- * The fire burns down with the evening: from 23:00 (or an hour before the bedtime set on the
- * phone page) it settles into glowing embers (a second loop, downloaded the first time). The
- * menu's "Burn down" lets it die out over 30, 60 or 90 minutes: embers at once, the sound
- * fading, then the screen fades to black and the TV may sleep.
+ * Fireplace: your own videos, filling the screen and looping (a fire, a window, a fish tank,
+ * whatever you like), uploaded on the phone page. The clock sits dim in the corner and the
+ * apps stay out of the way: any button brings up the app strip, which fades again after a few
+ * seconds. With the strip hidden, Left and Right switch to the previous or next video; the
+ * menu and the phone page can pick one too. The choice is remembered. Videos play silently.
  */
 class FireplaceTheme implements LauncherTheme {
 
+    static final String VIDEOS_DIR = "videos";
+    static final List<String> VIDEO_TYPES = Arrays.asList("mp4", "m4v", "mov", "mkv", "webm", "3gp");
     private static final long STRIP_SHOWN_MS = 10000;
-    private static final float SOUND_VOLUME = 0.35f;
-    private static final String[] SOUNDS = {"off", "fire", "rain", "auto"};   // auto: rain when it rains outside
     private static final int FG = PanelMenu.FG;
     private static final int MUTED = PanelMenu.MUTED;
-    private static final int ACCENT = 0xFFE59A4F;   // firelight
+    private static final int ACCENT = 0xFFE59A4F;
     private static final int ACCENT_INK = 0xFF1D1A15;
-    private static final String FIRE = "fireplace/fireplace.mp4";
-    private static final String EMBERS = "fireplace/embers.mp4";
-    private static final int[] BURN_MINUTES = {0, 30, 60, 90};
 
     private final MainActivity activity;
     private final Handler handler = new Handler();
     private SharedPreferences prefs;
     private Typeface medium;
-    private FireView fire;
+    private FireView video;
     private ImageView still;
     private TextView time;
     private TextView date;
-    private LinearLayout clock;
-    private AmbientClock ambientClock;
+    private TextView caption;      // the video's name, briefly, after switching
+    private TextView empty;        // shown when there are no videos yet
     private LinearLayout strip;
     private LinearLayout appRow;
     private ImageView gear;
     private PanelMenu menu;
-    private MediaPlayer player;
-    private String playing = FIRE;
-    private long burnStart;          // the burn-down started (0 = none)
-    private long burnEnd;
-
-    // Every ten seconds while burning down: fade the sound, and at the end put the TV to sleep.
-    private final Runnable burnTick = new Runnable() {
-        @Override
-        public void run() {
-            if (burnEnd == 0) {
-                return;
-            }
-            long now = System.currentTimeMillis();
-            float left = Math.max(0, (burnEnd - now) / (float) (burnEnd - burnStart));
-            if (player != null) {
-                player.setVolume(SOUND_VOLUME * left, SOUND_VOLUME * left);
-            }
-            if (now >= burnEnd) {
-                burnStart = burnEnd = 0;
-                activity.sleepNow();
-                return;
-            }
-            handler.postDelayed(this, 10000);
-        }
-    };
+    private String playing = "";
 
     private final Runnable hideStrip = new Runnable() {
         @Override
@@ -101,6 +72,13 @@ class FireplaceTheme implements LauncherTheme {
         }
     };
 
+    private final Runnable hideCaption = new Runnable() {
+        @Override
+        public void run() {
+            caption.animate().alpha(0f).setDuration(600).start();
+        }
+    };
+
     FireplaceTheme(MainActivity activity) {
         this.activity = activity;
     }
@@ -109,34 +87,148 @@ class FireplaceTheme implements LauncherTheme {
         return PanelMenu.dp(activity, v);
     }
 
+    // ---- The videos ----
+
+    static File videosDir(Context context) {
+        File root = context.getExternalFilesDir(null);
+        return root == null ? null : new File(root, VIDEOS_DIR);
+    }
+
+    static boolean isVideo(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 && !name.startsWith(".") && VIDEO_TYPES.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+    }
+
+    /** The uploaded videos, in name order. */
+    static List<File> videos(Context context) {
+        List<File> out = new ArrayList<File>();
+        File dir = videosDir(context);
+        File[] files = dir == null ? null : dir.listFiles();
+        if (files != null) {
+            Arrays.sort(files);
+            for (File f : files) {
+                if (f.isFile() && isVideo(f.getName())) {
+                    out.add(f);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** A still from the video, made when it was uploaded (see RemoteServer). */
+    static File still(File video) {
+        return new File(video.getParentFile(), "." + video.getName() + ".jpg");
+    }
+
+    /** The chosen video's file name (or the first one), or null if there are none. */
+    static String selected(Context context) {
+        List<File> all = videos(context);
+        if (all.isEmpty()) {
+            return null;
+        }
+        String want = context.getSharedPreferences("launcher", Context.MODE_PRIVATE).getString("fireplace_video", "");
+        for (File f : all) {
+            if (f.getName().equals(want)) {
+                return want;
+            }
+        }
+        return all.get(0).getName();
+    }
+
+    static void select(Context context, String name) {
+        context.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit().putString("fireplace_video", name).apply();
+    }
+
+    // Plays the chosen video (or shows how to add one), with its still until the first frame.
+    private void play(boolean announce) {
+        String name = selected(activity);
+        empty.setVisibility(name == null ? View.VISIBLE : View.GONE);
+        if (name == null) {
+            String url = Remote.url();
+            empty.setText("No videos yet.\nUpload your own on the phone page"
+                    + (url == null ? "." : ":\n" + url.replace("http://", "")));
+            still.setImageDrawable(null);
+            playing = "";
+            return;
+        }
+        if (name.equals(playing)) {
+            return;
+        }
+        playing = name;
+        File file = new File(videosDir(activity), name);
+        try {
+            still.setImageBitmap(BitmapFactory.decodeFile(still(file).getPath()));
+        } catch (Throwable e) {
+            still.setImageDrawable(null);
+        }
+        still.animate().cancel();
+        still.setAlpha(1f);
+        video.setPath(file.getPath());
+        if (announce) {
+            caption.setText(title(name));
+            caption.animate().cancel();
+            caption.setAlpha(1f);
+            handler.removeCallbacks(hideCaption);
+            handler.postDelayed(hideCaption, 2500);
+        }
+    }
+
+    // "living_room-fire.mp4" → "living room fire"
+    private static String title(String file) {
+        int dot = file.lastIndexOf('.');
+        return (dot > 0 ? file.substring(0, dot) : file).replaceAll("[_-]+", " ").trim();
+    }
+
+    private void step(int by) {
+        List<File> all = videos(activity);
+        if (all.size() < 2) {
+            return;
+        }
+        int at = 0;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getName().equals(playing)) {
+                at = i;
+            }
+        }
+        select(activity, all.get(((at + by) % all.size() + all.size()) % all.size()).getName());
+        play(true);
+    }
+
+    /** Videos were uploaded, deleted or chosen on the phone. */
+    void refreshVideos() {
+        play(true);
+    }
+
+    // ---- LauncherTheme ----
+
     @Override
     public View createView() {
-        prefs = activity.getSharedPreferences("launcher", MainActivity.MODE_PRIVATE);
+        prefs = activity.getSharedPreferences("launcher", Context.MODE_PRIVATE);
         Typeface light = Typeface.createFromAsset(activity.getAssets(), "fonts/HankenGrotesk-300.ttf");
         medium = Typeface.createFromAsset(activity.getAssets(), "fonts/HankenGrotesk-500.ttf");
 
         FrameLayout root = new FrameLayout(activity);
         root.setBackgroundColor(0xFF000000);
-        playing = wantEmbers() && Scenes.available(activity, EMBERS) ? EMBERS : FIRE;
-        fire = new FireView(activity, playing, new Runnable() {
+        String first = selected(activity);
+        video = new FireView(activity, first == null ? "" : new File(videosDir(activity), first).getPath(), new Runnable() {
             @Override
             public void run() {
-                still.animate().alpha(0f).setDuration(400).start();   // the fire is moving now
+                still.animate().alpha(0f).setDuration(400).start();   // the video is moving now
             }
         });
-        root.addView(fire, new FrameLayout.LayoutParams(-1, -1));
-        // A still of the fire, shown at once while the video starts.
+        root.addView(video, new FrameLayout.LayoutParams(-1, -1));
         still = new ImageView(activity);
         still.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        try {
-            still.setImageBitmap(BitmapFactory.decodeStream(activity.getAssets().open(playing.replace(".mp4", ".jpg"))));
-        } catch (Exception ignored) {
-            // Black until the fire starts.
-        }
         root.addView(still, new FrameLayout.LayoutParams(-1, -1));
 
+        empty = PanelMenu.text(activity, medium, 20, MUTED);
+        empty.setGravity(Gravity.CENTER);
+        empty.setSingleLine(false);
+        empty.setLineSpacing(dp(6), 1f);
+        root.addView(empty, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+
         // The clock, dim in the corner.
-        clock = new LinearLayout(activity);
+        LinearLayout clock = new LinearLayout(activity);
         clock.setOrientation(LinearLayout.VERTICAL);
         clock.setAlpha(0.55f);
         time = PanelMenu.text(activity, light, 64, FG);
@@ -155,6 +247,14 @@ class FireplaceTheme implements LauncherTheme {
         FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         clockParams.setMargins(dp(36), dp(30), 0, 0);
         root.addView(clock, clockParams);
+
+        // The video's name, for a moment after switching.
+        caption = PanelMenu.text(activity, medium, 16, FG);
+        caption.setShadowLayer(dp(6), 0, dp(1), 0xCC000000);
+        caption.setAlpha(0f);
+        FrameLayout.LayoutParams capParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        capParams.setMargins(0, dp(36), dp(40), 0);
+        root.addView(caption, capParams);
 
         // The apps, on a dark strip that only shows when the remote is used.
         strip = new LinearLayout(activity);
@@ -188,7 +288,6 @@ class FireplaceTheme implements LauncherTheme {
         root.addView(strip, stripParams);
         strip.setVisibility(View.INVISIBLE);
         strip.setAlpha(0f);
-        // Moving around the strip keeps it up.
         root.getViewTreeObserver().addOnGlobalFocusChangeListener(new ViewTreeObserver.OnGlobalFocusChangeListener() {
             @Override
             public void onGlobalFocusChanged(View oldFocus, View newFocus) {
@@ -210,21 +309,8 @@ class FireplaceTheme implements LauncherTheme {
         menuParams.setMargins(0, dp(24), dp(44), dp(100));
         root.addView(menu.view, menuParams);
 
-        ambientClock = new AmbientClock(activity);
-        root.addView(ambientClock, ambientClock.layout());
+        play(false);
         return root;
-    }
-
-    @Override
-    public void setAmbient(boolean ambient) {
-        // Just the fire; the clock moves to the small one in the other corner.
-        if (ambient) {
-            menu.close();
-            hideStripNow();
-        }
-        clock.animate().cancel();
-        clock.animate().alpha(ambient ? 0f : 0.55f).setDuration(ambient ? 800 : 300).start();
-        ambientClock.show(ambient);
     }
 
     @Override
@@ -255,75 +341,23 @@ class FireplaceTheme implements LauncherTheme {
         }
     }
 
-    // Late in the evening (or burning down): the embers.
-    private boolean wantEmbers() {
-        if (burnEnd != 0) {
-            return true;
-        }
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        int h = c.get(java.util.Calendar.HOUR_OF_DAY);
-        int bed = DayArc.bedtime(activity);
-        boolean nearBed = bed >= 0 && (h == (bed + 23) % 24 || DayArc.pastBedtime(activity, new Date()));
-        return h >= 23 || h < 5 || nearBed;
-    }
-
-    // Changes between flames and embers, softly: the new still fades in, then the video follows.
-    private void updateFire() {
-        String want = wantEmbers() ? EMBERS : FIRE;
-        if (want.equals(playing)) {
-            return;
-        }
-        if (!Scenes.available(activity, want)) {
-            Scenes.fetch(activity, want);   // next minute, perhaps
-            return;
-        }
-        playing = want;
-        try {
-            final android.graphics.Bitmap b = BitmapFactory.decodeStream(activity.getAssets().open(want.replace(".mp4", ".jpg")));
-            still.setImageBitmap(b);
-        } catch (Exception ignored) {
-            // straight to the video
-        }
-        still.animate().cancel();
-        still.animate().alpha(1f).setDuration(1500).withEndAction(new Runnable() {
-            @Override
-            public void run() {
-                fire.setPath(playing);
-            }
-        }).start();
-    }
-
     @Override
     public void onTimeChanged() {
         Date now = new Date();
         time.setText(DateFormat.format(DateFormat.is24HourFormat(activity) ? "HH:mm" : "h:mm", now));
         date.setText(DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now));
-        ambientClock.tick();
-        if (fire != null) {
-            updateFire();
-            if (player != null && "auto".equals(sound()) && !soundFile().equals(soundPlaying)) {
-                startSound();   // the rain started or stopped
-            }
-        }
     }
 
     @Override
     public void onResume() {
-        fire.onResume();
-        startSound();
-        updateFire();
-        if (burnEnd != 0) {
-            handler.removeCallbacks(burnTick);
-            burnTick.run();
-        }
+        play(false);
+        video.onResume();
     }
 
     @Override
     public void onPause() {
-        handler.removeCallbacks(burnTick);
         handler.removeCallbacks(hideStrip);
-        fire.onPause();
-        stopSound();
+        video.onPause();
     }
 
     @Override
@@ -339,8 +373,12 @@ class FireplaceTheme implements LauncherTheme {
             showSettingsMenu();
             return true;
         }
-        // With the strip hidden nothing has focus: the first press just brings it up.
         if (strip.getVisibility() != View.VISIBLE && keyCode != KeyEvent.KEYCODE_BACK) {
+            // With the strip hidden: Left/Right change the video, anything else brings up the apps.
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                step(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                return true;
+            }
             showStrip();
             return true;
         }
@@ -362,12 +400,9 @@ class FireplaceTheme implements LauncherTheme {
 
     @Override
     public void onDestroy() {
-        handler.removeCallbacks(burnTick);
         handler.removeCallbacks(hideStrip);
-        stopSound();
+        handler.removeCallbacks(hideCaption);
     }
-
-    // ---- The app strip ----
 
     private void showStrip() {
         strip.animate().cancel();
@@ -386,52 +421,6 @@ class FireplaceTheme implements LauncherTheme {
         strip.setVisibility(View.INVISIBLE);
     }
 
-    // ---- Sound ----
-
-    private String sound() {
-        return prefs.getString("fireplace_sound", "off");
-    }
-
-    private String soundPlaying;
-
-    // "auto" follows the weather: rain on the window when it's raining, otherwise the fire.
-    private String soundFile() {
-        String s = sound();
-        if ("auto".equals(s)) {
-            return PixelWeather.kindFor(Weather.cached()) == PixelWeather.RAIN ? "rain" : "fire";
-        }
-        return s;
-    }
-
-    private void startSound() {
-        stopSound();
-        soundPlaying = soundFile();
-        if ("off".equals(soundPlaying)) {
-            return;
-        }
-        try {
-            AssetFileDescriptor fd = activity.getAssets().openFd("fireplace/" + soundPlaying + ".ogg");
-            player = new MediaPlayer();
-            player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
-            fd.close();
-            player.setLooping(true);
-            player.setVolume(SOUND_VOLUME, SOUND_VOLUME);
-            player.prepare();
-            player.start();
-        } catch (Exception e) {
-            stopSound();
-        }
-    }
-
-    private void stopSound() {
-        if (player != null) {
-            player.release();
-            player = null;
-        }
-    }
-
-    // ---- Settings ----
-
     private void showSettingsMenu() {
         menu.open("Settings");
         menu.add("TV settings", new Runnable() {
@@ -448,53 +437,16 @@ class FireplaceTheme implements LauncherTheme {
                 activity.editApps();
             }
         });
-        menu.add(PanelMenu.note("Sound", sound()), new Runnable() {
-            @Override
-            public void run() {
-                // Off → fire → rain → off.
-                String now = sound();
-                int i = 0;
-                while (i < SOUNDS.length && !SOUNDS[i].equals(now)) {
-                    i++;
+        if (videos(activity).size() > 1) {
+            menu.add(PanelMenu.note("Video", title(playing)), new Runnable() {
+                @Override
+                public void run() {
+                    step(1);
+                    showSettingsMenu();
+                    menu.focus(2);
                 }
-                prefs.edit().putString("fireplace_sound", SOUNDS[(i + 1) % SOUNDS.length]).apply();
-                startSound();
-                showSettingsMenu();
-                menu.focus(2);
-            }
-        });
-        final int burning = burnEnd == 0 ? 0 : (int) Math.ceil((burnEnd - System.currentTimeMillis()) / 60000.0);
-        menu.add(PanelMenu.note("Burn down", burning == 0 ? "off" : burning + " min left"), new Runnable() {
-            @Override
-            public void run() {
-                // Off → 30 → 60 → 90 minutes → off.
-                int next = 0;
-                for (int i = 0; i < BURN_MINUTES.length; i++) {
-                    if (burning > 0 && burning <= BURN_MINUTES[i]) {
-                        next = (i + 1) % BURN_MINUTES.length;
-                        break;
-                    }
-                    if (burning == 0) {
-                        next = 1;
-                        break;
-                    }
-                }
-                handler.removeCallbacks(burnTick);
-                if (BURN_MINUTES[next] == 0) {
-                    burnStart = burnEnd = 0;
-                    if (player != null) {
-                        player.setVolume(SOUND_VOLUME, SOUND_VOLUME);
-                    }
-                } else {
-                    burnStart = System.currentTimeMillis();
-                    burnEnd = burnStart + BURN_MINUTES[next] * 60000L;
-                    burnTick.run();
-                }
-                updateFire();
-                showSettingsMenu();
-                menu.focus(3);
-            }
-        });
+            });
+        }
         menu.add("Change launcher", new Runnable() {
             @Override
             public void run() {

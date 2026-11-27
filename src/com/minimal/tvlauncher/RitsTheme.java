@@ -26,15 +26,14 @@ import java.util.TimeZone;
 
 /**
  * Rīts ("morning"): a practical launcher set like the front page of a paper about your own
- * day. The date and name days across the top; the weather as the headline, with what to wear,
- * rain coming or going, ice, and the next twelve hours drawn as a strip; columns for today
- * (red day, people's days, notes), tomorrow, and the sun and moon (day length, how much light
- * tomorrow gains or loses, the moon's phase); the week ahead along the bottom; the apps as a
- * quiet row of links. Warm paper by day, dark paper after sunset. Autopilot can show it in the
- * mornings.
+ * day, and the home screen until 11:00. The date and name days across the top; today's
+ * weather as the headline, with what to wear, rain coming or going, ice, and the next twelve
+ * hours drawn as a strip; columns for today (people's days, notes), tomorrow, and the sun and
+ * moon; the latest headlines from LSM's English service (eng.lsm.lv) along the bottom; the
+ * apps as a quiet row of links. Warm paper by day, dark paper after sunset.
  *
- * Everything comes from what the launcher already has: the Open-Meteo forecast, Holidays,
- * NameDays and the People & notes board. It's redrawn once a minute and never animates.
+ * Everything else comes from what the launcher already has: the Open-Meteo forecast, NameDays
+ * and the People & notes board. It's redrawn once a minute and never animates.
  */
 class RitsTheme implements LauncherTheme {
 
@@ -48,7 +47,6 @@ class RitsTheme implements LauncherTheme {
     // Paper by day, dark paper at night.
     private static final int DAY_PAPER = 0xFFF1EADB, DAY_INK = 0xFF23201B, DAY_MUTED = 0xFF7A7164, DAY_RULE = 0x33231F1A;
     private static final int NIGHT_PAPER = 0xFF1A1815, NIGHT_INK = 0xFFE9E2D3, NIGHT_MUTED = 0xFF9C9485, NIGHT_RULE = 0x33E9E2D3;
-    private static final int RED_DAY = 0xFF9E3039;    // Latvian carmine
     private static final int RAIN = 0xFF4F7BB0;
 
     private final MainActivity activity;
@@ -68,7 +66,7 @@ class RitsTheme implements LauncherTheme {
     private TextView tomorrowHead;
     private View mastRule;
     private TextView sunText;
-    private WeekStrip week;
+    private TextView newsText;
     private LinearLayout appRow;
     private LinearLayout footer;
     private ImageView gear;
@@ -77,7 +75,6 @@ class RitsTheme implements LauncherTheme {
     private final List<TextView> heads = new ArrayList<TextView>();
     private final List<TextView> links = new ArrayList<TextView>();
     private boolean night;
-    private AmbientClock ambientClock;
 
     private final Runnable weatherTimer = new Runnable() {
         @Override
@@ -86,6 +83,12 @@ class RitsTheme implements LauncherTheme {
                 @Override
                 public void onWeather(Weather.Now now) {
                     refresh();
+                }
+            });
+            News.refresh(new News.Callback() {
+                @Override
+                public void onNews(List<News.Item> items) {
+                    showNews(items);
                 }
             });
             handler.postDelayed(this, WEATHER_EVERY_MS);
@@ -164,12 +167,16 @@ class RitsTheme implements LauncherTheme {
         body.addView(side, new LinearLayout.LayoutParams(0, -1, 1f));
 
         page.addView(rule(true), ruleParams(true, 10));
-        TextView weekHead = head("The week");
-        page.addView(weekHead);
-        week = new WeekStrip(activity);
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, dp(92));
-        wp.topMargin = dp(4);
-        page.addView(week, wp);
+        // The news: LSM's latest headlines.
+        page.addView(head("Latest news · eng.lsm.lv"));
+        newsText = PanelMenu.text(activity, medium, 16, 0);
+        newsText.setSingleLine(false);
+        newsText.setMaxLines(4);
+        newsText.setLineSpacing(dp(4), 1f);
+        newsText.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+        np.topMargin = dp(6);
+        page.addView(newsText, np);
 
         // The apps: a quiet row of links, and the gear.
         footer = new LinearLayout(activity);
@@ -204,8 +211,6 @@ class RitsTheme implements LauncherTheme {
         mp.setMargins(0, dp(24), dp(44), dp(70));
         root.addView(menu.view, mp);
 
-        ambientClock = new AmbientClock(activity);
-        root.addView(ambientClock, ambientClock.layout());
 
         night = DayArc.dark(new Date());
         paint();
@@ -264,7 +269,7 @@ class RitsTheme implements LauncherTheme {
         int muted = night ? NIGHT_MUTED : DAY_MUTED;
         int ruleColor = night ? NIGHT_RULE : DAY_RULE;
         root.setBackgroundColor(paper);
-        for (TextView t : new TextView[] {title, time, dateLine, headline, deck, todayText, tomorrowText, sunText}) {
+        for (TextView t : new TextView[] {title, time, dateLine, headline, deck, todayText, tomorrowText, sunText, newsText}) {
             t.setTextColor(ink);
         }
         title.setTextColor(muted);
@@ -282,7 +287,6 @@ class RitsTheme implements LauncherTheme {
         gear.setBackground(PanelMenu.pill(activity, ink, 0));
         menu.setColors(ink, paper);
         hours.setColors(ink, muted, ruleColor);
-        week.setColors(ink, muted, ruleColor);
     }
 
     // ---- Content ----
@@ -313,14 +317,8 @@ class RitsTheme implements LauncherTheme {
         deck.setAlpha(stale ? 0.7f : 1f);
         deck.setText(today.isEmpty() ? (w == null ? "The weather appears once the TV is online." : "") : TextUtils.join("\n", today));
         hours.setWeather(w, now);
-        week.setWeather(w);
 
         List<String> todayLines = new ArrayList<String>();
-        Holidays.Day red = activity.getSharedPreferences("launcher", Context.MODE_PRIVATE).getBoolean("holidays", true)
-                ? Holidays.today() : null;
-        if (red != null) {
-            todayLines.add(red.greeting);
-        }
         for (String l : Board.lines(activity, c)) {
             if (!l.startsWith("Tomorrow: ")) {
                 todayLines.add(l);
@@ -328,10 +326,6 @@ class RitsTheme implements LauncherTheme {
         }
         todayText.setText(bullets(todayLines));
         show(todayLines.isEmpty() ? View.GONE : View.VISIBLE, todayHead, todayText);   // empty sections step aside
-        // On a red day, the masthead takes the holiday's colour.
-        int ruleColor = night ? NIGHT_RULE : DAY_RULE;
-        title.setTextColor(red != null ? red.textColor() : (night ? NIGHT_MUTED : DAY_MUTED));
-        mastRule.setBackgroundColor(red != null ? red.accent : ruleColor);
 
         List<String> tomorrowLines = new ArrayList<String>();
         for (String l : Glance.tomorrow(activity, w, now)) {
@@ -348,7 +342,27 @@ class RitsTheme implements LauncherTheme {
         show(tomorrowLines.isEmpty() ? View.GONE : View.VISIBLE, tomorrowHead, tomorrowText);
 
         sunText.setText(sunAndMoon(w, now));
-        ambientClock.tick();
+        showNews(News.cached());
+    }
+
+    /** People, notes or settings changed on the phone. */
+    void refreshNow() {
+        refresh();
+    }
+
+    // Up to four headlines, newest first, each with its time ("16:40   Latvia beat ...").
+    private void showNews(List<News.Item> items) {
+        if (items.isEmpty()) {
+            newsText.setText("The headlines appear once the TV is online.");
+            return;
+        }
+        SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ROOT);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(4, items.size()); i++) {
+            News.Item n = items.get(i);
+            b.append(b.length() > 0 ? "\n" : "").append(n.published == null ? "·" : hm.format(n.published)).append("   ").append(n.title);
+        }
+        newsText.setText(b.toString());
     }
 
     private static void show(int visibility, View... views) {
@@ -506,18 +520,6 @@ class RitsTheme implements LauncherTheme {
         handler.removeCallbacks(weatherTimer);
     }
 
-    @Override
-    public void setAmbient(boolean ambient) {
-        // The page stays; the app links go, and a small clock drifts in the corner.
-        if (ambient) {
-            menu.close();
-        }
-        AmbientClock.fade(ambient, footer, time);
-        ambientClock.setTextColor(night ? NIGHT_INK : DAY_INK);
-        ambientClock.setShadowLayer(0, 0, 0, 0);
-        ambientClock.show(ambient);
-    }
-
     private void showSettingsMenu() {
         menu.open("Settings");
         menu.add("TV settings", new Runnable() {
@@ -657,94 +659,6 @@ class RitsTheme implements LauncherTheme {
                 float y = (float) (bottom - 8 * density - (temps.get(i) - lo) / (hi - lo) * (bottom - top - 16 * density));
                 c.drawCircle(x, y, 3 * density, paint);
                 c.drawText(Math.round(temps.get(i)) + "°", x, y - 8 * density, paint);
-            }
-        }
-    }
-
-    // ---- The week ahead ----
-
-    /** Seven columns: the day, its high and low, rain, red days in carmine. */
-    static final class WeekStrip extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float density;
-        private final Typeface face;
-        private final Typeface thin;
-        private int ink, muted, rule;
-        private Weather.Now w;
-
-        WeekStrip(Context context) {
-            super(context);
-            density = context.getResources().getDisplayMetrics().density;
-            face = Typeface.createFromAsset(context.getAssets(), "fonts/HankenGrotesk-500.ttf");
-            thin = Typeface.createFromAsset(context.getAssets(), "fonts/HankenGrotesk-300.ttf");
-        }
-
-        void setColors(int ink, int muted, int rule) {
-            this.ink = ink;
-            this.muted = muted;
-            this.rule = rule;
-            invalidate();
-        }
-
-        void setWeather(Weather.Now w) {
-            this.w = w;
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            int n = w == null ? 0 : Math.min(7, w.dayDate.length);
-            float width = getWidth(), h = getHeight();
-            paint.setTextAlign(Paint.Align.LEFT);
-            if (n == 0) {
-                paint.setTypeface(face);
-                paint.setTextSize(14 * density);
-                paint.setColor(muted);
-                c.drawText("The week's forecast appears once the TV is online.", 0, h / 2, paint);
-                return;
-            }
-            float col = width / 7;
-            Calendar cal = Calendar.getInstance(RIGA);
-            for (int i = 0; i < n; i++) {
-                float x = i * col;
-                try {
-                    cal.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(w.dayDate[i]));
-                } catch (Exception e) {
-                    continue;
-                }
-                Holidays.Day red = Holidays.on(cal);
-                boolean weekend = cal.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY || cal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY;
-                if (i > 0) {
-                    paint.setColor(rule);
-                    c.drawRect(x, 6 * density, x + Math.max(1, density), h - 6 * density, paint);
-                }
-                float left = x + 14 * density;
-                paint.setTypeface(face);
-                paint.setTextSize(13 * density);
-                paint.setColor(red != null ? RED_DAY : (weekend ? ink : muted));
-                String day = (i == 0 ? "Šodien" : DAYS_SHORT[cal.get(Calendar.DAY_OF_WEEK) - 1] + " " + cal.get(Calendar.DAY_OF_MONTH) + ".");
-                c.drawText(day, left, 18 * density, paint);
-                paint.setTypeface(thin);
-                paint.setTextSize(26 * density);
-                paint.setColor(ink);
-                String hi = Math.round(w.dayHigh[i]) + "°";
-                c.drawText(hi, left, 50 * density, paint);
-                float hiW = paint.measureText(hi);
-                paint.setTypeface(face);
-                paint.setTextSize(14 * density);
-                paint.setColor(muted);
-                c.drawText(Math.round(w.dayLow[i]) + "°", left + hiW + 6 * density, 50 * density, paint);
-                String what = Glance.word(w.dayCode[i]);
-                double mm = w.dayRain[i];
-                paint.setTextSize(12.5f * density);
-                paint.setColor(mm >= 1 ? RAIN : muted);
-                c.drawText(mm >= 1 ? what + " · " + Math.round(mm) + " mm" : what, left, 70 * density, paint);
-                if (red != null) {
-                    paint.setColor(RED_DAY);
-                    paint.setTextSize(11.5f * density);
-                    String name = TextUtils.ellipsize(red.name, new android.text.TextPaint(paint), col - 20 * density, TextUtils.TruncateAt.END).toString();
-                    c.drawText(name, left, 87 * density, paint);
-                }
             }
         }
     }

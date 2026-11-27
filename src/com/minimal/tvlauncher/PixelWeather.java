@@ -12,8 +12,7 @@ import java.util.Random;
 /**
  * Pixel-art weather for the Monkey Island launcher, drawn on the same low-resolution grid as
  * the scenes so every drop and flake is a crisp block: slanted rain streaks when it rains in
- * Riga, slow drifting flakes when it snows, nothing otherwise. Used over the launcher's scene
- * (as a view) and inside the pirate's ambient walk (drawn straight onto its grid).
+ * Riga, slow drifting flakes when it snows, nothing otherwise, over the launcher's scene.
  */
 final class PixelWeather {
 

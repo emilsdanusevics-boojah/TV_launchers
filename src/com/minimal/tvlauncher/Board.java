@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The household's people and notes, typed on the phone page and shown on the Photos launcher
- * (and said by the pirate in Monkey Island's ambient mode):
+ * The household's people and notes, typed on the phone page and shown on the Rīts and
+ * Apartment launchers:
  *
  *   people  a name, who they are and an optional birthday. When the name is in the day's
  *           name-day list, "Dad's name day (Mārtiņš)" shows on the day, and "Tomorrow: …" the
@@ -179,35 +179,6 @@ final class Board {
         all.addAll(tomorrow);
         all.addAll(always);
         return all.size() > MAX_LINES ? new ArrayList<String>(all.subList(0, MAX_LINES)) : all;
-    }
-
-    /** The first names of the people whose name day or birthday it is today. */
-    static List<String> peopleToday(Context context, Calendar now) {
-        List<String> out = new ArrayList<String>();
-        try {
-            JSONArray people = load(context).getJSONArray("people");
-            for (int i = 0; i < people.length(); i++) {
-                JSONObject p = people.getJSONObject(i);
-                String name = p.optString("name");
-                if (hasNameDay(context, name, now) || p.optString("birthday").equals(monthDay(now))) {
-                    out.add(name);
-                }
-            }
-        } catch (Exception ignored) {
-            // nobody
-        }
-        return out;
-    }
-
-    /** Only today's lines (for the pirate to mention). */
-    static List<String> todayLines(Context context, Calendar now) {
-        List<String> out = new ArrayList<String>();
-        for (String l : lines(context, now)) {
-            if (!l.startsWith("Tomorrow: ")) {
-                out.add(l);
-            }
-        }
-        return out;
     }
 
     private static boolean due(String repeat, int day, Calendar c) {

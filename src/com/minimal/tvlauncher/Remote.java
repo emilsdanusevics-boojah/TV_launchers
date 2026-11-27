@@ -25,7 +25,7 @@ final class Remote {
         /** Monkey Island backgrounds or Photos photos were uploaded or deleted. */
         void onBackgroundsChanged();
 
-        /** Autopilot, evening light, bedtime or weather effects were changed. */
+        /** Settings, people & notes, timers or Fireplace videos were changed. */
         void onSettingsChanged();
     }
 

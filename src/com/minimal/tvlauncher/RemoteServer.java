@@ -28,31 +28,28 @@ import java.util.concurrent.Executors;
 
 /**
  * A tiny web server for managing the launcher from a phone on the same Wi-Fi: pick the
- * launcher, choose and order the apps, upload photos and Monkey Island backgrounds, and
- * install an update of the launcher itself. The page is assets/remote/index.html; it talks to the JSON
- * endpoints below.
+ * launcher, choose and order the apps, add people and notes, start kitchen timers, upload
+ * Fireplace videos and Monkey Island backgrounds, and install an update of the launcher
+ * itself. The page is assets/remote/index.html; it talks to the JSON endpoints below.
  *
  *   GET    /                         the page
- *   GET    /api/state                launchers, apps, installed apps, backgrounds, photos
+ *   GET    /api/state                everything the page shows
  *   POST   /api/launcher             {"id": "..."}
- *   POST   /api/auto                 any of {"autopilot": bool, "autopilot_day"/"autopilot_evening"/"autopilot_holiday": id or "none",
- *                                     "day_arc": bool, "bedtime": hour or -1, "photo_effects": bool}
- *   POST   /api/board                {"people": [{"name", "who", "birthday": "MM-DD"}], "notes": [{"text", "repeat": "once"|"weekly"|"monthly", "day"}]}
- *   POST   /api/play                 [{"label", "pkg", "link"}]   the Play launcher's tiles
- *   POST   /api/play/try?index=n     start that tile on the TV now (to check its link)
- *   POST   /api/scenes?group=g       download a launcher's videos now (apartment, window, fireplace)
- *   DELETE /api/scenes?group=g       delete them to free space
+ *   POST   /api/auto                 any of {"autopilot": bool, "autopilot_morning"/"autopilot_day"/"autopilot_evening"/
+ *                                     "autopilot_weather": id or "none", "day_arc": bool, "music_overlay": "corner"|"full"}
+ *   POST   /api/board                {"people": [{"name", "who", "birthday": "MM-DD"}], "notes": [{"text", "repeat", "day"}]}
+ *   POST   /api/scenes?group=apartment   download the Apartment videos now
+ *   DELETE /api/scenes?group=apartment   delete them to free space
  *   POST   /api/timer                {"label", "seconds"}   start a kitchen timer
  *   DELETE /api/timer?id=n           stop one
  *   POST   /api/apps                 [{"pkg": "...", "name": "..."}, ...]
- *   POST   /api/ambient              {"minutes": n}   minutes without the remote before ambient mode; 0 = off
- *   GET    /api/background?name=x    one background image
+ *   GET    /api/background?name=x    one Monkey Island background image
  *   POST   /api/background?name=x    upload (the request body is the image)
  *   DELETE /api/background?name=x
- *   GET, POST, DELETE /api/photo?name=x   the same, for the Photos launcher's photos
- *   GET    /api/pirate               the uploaded walk sprite sheet for Monkey Island's ambient mode
- *   POST   /api/pirate?frames=n&name=x   upload one (replaces any earlier one)
- *   DELETE /api/pirate               back to the built-in pirate
+ *   POST   /api/video?name=x         upload a Fireplace video (the request body is the video)
+ *   DELETE /api/video?name=x
+ *   POST   /api/video/select?name=x  play that one
+ *   GET    /api/video/still?name=x   a still from it
  *   GET    /api/update               version, whether installs are allowed, install progress
  *   POST   /api/update               install an update (the request body is the APK)
  *   POST   /api/update/permission    open the TV's "Install unknown apps" setting
@@ -61,6 +58,7 @@ class RemoteServer extends Thread {
 
     private static final int MAX_UPLOAD = 25 * 1024 * 1024;
     private static final long MAX_APK = 400L * 1024 * 1024;
+    private static final long MAX_VIDEO = 2000L * 1024 * 1024;
     private static final List<String> IMAGE_TYPES = Arrays.asList("jpg", "jpeg", "png", "webp", "gif");
 
     private final Context context;
@@ -186,9 +184,10 @@ class RemoteServer extends Thread {
             }
         }
         String length = req.headers.get("content-length");
-        if (length != null && req.method.equals("POST") && req.path.equals("/api/update")) {
+        boolean video = req.path.equals("/api/video");
+        if (length != null && req.method.equals("POST") && (req.path.equals("/api/update") || video)) {
             req.streamLength = Long.parseLong(length);
-            if (req.streamLength <= 0 || req.streamLength > MAX_APK) {
+            if (req.streamLength <= 0 || req.streamLength > (video ? MAX_VIDEO : MAX_APK)) {
                 throw new IOException("Too large");
             }
             req.stream = new Bounded(in, req.streamLength);
@@ -289,24 +288,16 @@ class RemoteServer extends Thread {
             }
             Remote.setLauncher(context, id);
             sendJson(out, state());
-        } else if (key.equals("POST /api/ambient")) {
-            int minutes = new JSONObject(new String(req.body, "UTF-8")).getInt("minutes");
-            if (minutes < 0 || minutes > 120) {
-                send(out, 400, "text/plain", "Minutes must be 0 to 120".getBytes("UTF-8"));
-                return;
-            }
-            context.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit().putInt("ambient_minutes", minutes).apply();
-            sendJson(out, state());
         } else if (key.equals("POST /api/auto")) {
             JSONObject o = new JSONObject(new String(req.body, "UTF-8"));
             android.content.SharedPreferences.Editor e = context.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit();
             List<String> ids = Arrays.asList(MainActivity.LAUNCHER_IDS);
-            for (String b : new String[] {"autopilot", "day_arc", "photo_effects"}) {
+            for (String b : new String[] {"autopilot", "day_arc"}) {
                 if (o.has(b)) {
                     e.putBoolean(b, o.getBoolean(b));
                 }
             }
-            for (String k : new String[] {"autopilot_day", "autopilot_evening", "autopilot_morning", "autopilot_weather", "autopilot_holiday"}) {
+            for (String k : new String[] {"autopilot_day", "autopilot_evening", "autopilot_morning", "autopilot_weather"}) {
                 if (o.has(k)) {
                     String id = o.getString(k);
                     boolean ok = ids.contains(id) || (!k.equals("autopilot_day") && !k.equals("autopilot_evening") && id.equals(Autopilot.NONE));
@@ -325,14 +316,6 @@ class RemoteServer extends Thread {
                 }
                 e.putString("music_overlay", m);
             }
-            if (o.has("bedtime")) {
-                int h = o.getInt("bedtime");
-                if (h < -1 || h > 23) {
-                    send(out, 400, "text/plain", "Bedtime must be -1 or 0 to 23".getBytes("UTF-8"));
-                    return;
-                }
-                e.putInt("bedtime", h);
-            }
             e.remove("autopilot_manual");   // new rules: let Autopilot choose afresh
             e.apply();
             Remote.settingsChanged();
@@ -345,35 +328,6 @@ class RemoteServer extends Thread {
                 return;
             }
             Remote.settingsChanged();
-            sendJson(out, state());
-        } else if (key.equals("POST /api/play")) {
-            try {
-                PlayTiles.save(context, new JSONArray(new String(req.body, "UTF-8")));
-            } catch (IllegalArgumentException e) {
-                send(out, 400, "text/plain", e.getMessage().getBytes("UTF-8"));
-                return;
-            }
-            Remote.settingsChanged();
-            sendJson(out, state());
-        } else if (key.equals("POST /api/play/try")) {
-            int index;
-            try {
-                index = Integer.parseInt(req.query.get("index"));
-            } catch (Exception e) {
-                index = -1;
-            }
-            List<PlayTiles.Tile> tiles = PlayTiles.load(context);
-            if (index < 0 || index >= tiles.size()) {
-                send(out, 400, "text/plain", "No such tile".getBytes("UTF-8"));
-                return;
-            }
-            PlayTiles.Tile t = tiles.get(index);
-            t.minutes = 0;   // just trying it: no timer
-            boolean ok = PlayTiles.start(context, t, Apps.load(context));
-            if (!ok) {
-                send(out, 409, "text/plain", "The TV couldn't open that. Is the app installed?".getBytes("UTF-8"));
-                return;
-            }
             sendJson(out, state());
         } else if (req.path.equals("/api/scenes")) {
             String g = req.query.get("group");
@@ -417,10 +371,33 @@ class RemoteServer extends Thread {
             sendJson(out, state());
         } else if (req.path.equals("/api/background")) {
             images(req, out, backgroundsDir());
-        } else if (req.path.equals("/api/photo")) {
-            images(req, out, photosDir());
-        } else if (req.path.equals("/api/pirate")) {
-            pirate(req, out);
+        } else if (key.equals("POST /api/video")) {
+            uploadVideo(req, out);
+        } else if (key.equals("DELETE /api/video")) {
+            File f = videoFile(req.query.get("name"));
+            if (f != null) {
+                f.delete();
+                FireplaceTheme.still(f).delete();
+            }
+            Remote.settingsChanged();
+            sendJson(out, state());
+        } else if (key.equals("POST /api/video/select")) {
+            File f = videoFile(req.query.get("name"));
+            if (f == null || !f.isFile()) {
+                send(out, 404, "text/plain", "No such video".getBytes("UTF-8"));
+                return;
+            }
+            FireplaceTheme.select(context, f.getName());
+            Remote.settingsChanged();
+            sendJson(out, state());
+        } else if (key.equals("GET /api/video/still")) {
+            File f = videoFile(req.query.get("name"));
+            File still = f == null ? null : FireplaceTheme.still(f);
+            if (still == null || !still.isFile()) {
+                send(out, 404, "text/plain", "No still".getBytes("UTF-8"));
+                return;
+            }
+            send(out, 200, "image/jpeg", readFile(still));
         } else if (key.equals("GET /api/update")) {
             sendJson(out, updateState());
         } else if (key.equals("POST /api/update/permission")) {
@@ -476,9 +453,7 @@ class RemoteServer extends Thread {
         state.put("version", version());
         SharedPreferences prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE);
         state.put("launcher", prefs.getString("launcher", MainActivity.DEFAULT_LAUNCHER));
-        state.put("ambientMinutes", MainActivity.ambientMinutes(context));
         state.put("board", Board.load(context));
-        state.put("play", PlayTiles.json(context));
         JSONArray scenes = new JSONArray();
         for (String g : Scenes.GROUPS) {
             int[] n = Scenes.count(context, g);
@@ -497,11 +472,8 @@ class RemoteServer extends Thread {
                 .put("autopilot_evening", Autopilot.evening(context))
                 .put("autopilot_morning", Autopilot.morning(context))
                 .put("autopilot_weather", Autopilot.weather(context))
-                .put("autopilot_holiday", Autopilot.holiday(context))
                 .put("music_overlay", context.getSharedPreferences("launcher", Context.MODE_PRIVATE).getString("music_overlay", "corner"))
-                .put("day_arc", DayArc.enabled(context))
-                .put("bedtime", DayArc.bedtime(context))
-                .put("photo_effects", PhotoEffects.enabled(context)));
+                .put("day_arc", DayArc.enabled(context)));
         JSONArray launchers = new JSONArray();
         for (int i = 0; i < MainActivity.LAUNCHER_IDS.length; i++) {
             launchers.put(new JSONObject().put("id", MainActivity.LAUNCHER_IDS[i]).put("name", MainActivity.LAUNCHER_NAMES[i]));
@@ -518,14 +490,15 @@ class RemoteServer extends Thread {
         }
         state.put("installed", installed);
         state.put("backgrounds", imageList(backgroundsDir()));
-        state.put("photos", imageList(photosDir()));
-        File sheet = PirateView.customSheet(context);
-        List<File> frameSet = PirateView.customFrames(context);
-        if (sheet == null && !frameSet.isEmpty()) {
-            state.put("pirate", "frames:" + frameSet.size() + ":" + frameSet.get(0).lastModified());
-        } else {
-            state.put("pirate", sheet == null ? JSONObject.NULL : sheet.getName() + ":" + sheet.lastModified());
+        JSONArray videos = new JSONArray();
+        String selected = FireplaceTheme.selected(context);
+        for (File f : FireplaceTheme.videos(context)) {
+            videos.put(new JSONObject().put("name", f.getName()).put("size", f.length())
+                    .put("selected", f.getName().equals(selected)).put("still", FireplaceTheme.still(f).isFile()));
         }
+        state.put("videos", videos);
+        File vdir = FireplaceTheme.videosDir(context);
+        state.put("freeSpace", vdir == null ? 0 : (vdir.exists() ? vdir : vdir.getParentFile()).getUsableSpace());
         return state;
     }
 
@@ -549,154 +522,89 @@ class RemoteServer extends Thread {
         return root == null ? null : new File(root, "backgrounds");
     }
 
-    // The Photos launcher's photos: .../Android/data/com.minimal.tvlauncher/files/photos
-    private File photosDir() {
-        File root = context.getExternalFilesDir(null);
-        return root == null ? null : new File(root, "photos");
+    // ---- Fireplace videos ----
+
+    /** The video by that name in the videos folder, or null for a bad name. */
+    private File videoFile(String name) {
+        File dir = FireplaceTheme.videosDir(context);
+        if (name == null || dir == null) {
+            return null;
+        }
+        String clean = name.replaceAll("[^A-Za-z0-9._ -]", "_").replaceAll("^[.\\s]+", "").trim();
+        if (clean.isEmpty() || clean.length() > 120 || !FireplaceTheme.isVideo(clean)) {
+            return null;
+        }
+        return new File(dir, clean);
     }
 
-    // Monkey Island's ambient-mode walker: files/pirate/walk_N.png, N = frames in the strip.
-    private void pirate(Request req, OutputStream out) throws Exception {
-        File root = context.getExternalFilesDir(null);
-        if (root == null) {
-            send(out, 500, "text/plain", "No storage".getBytes("UTF-8"));
-            return;
-        }
-        File dir = new File(root, PirateView.CUSTOM_DIR);
-        File current = PirateView.customSheet(context);
-        if (current == null && !PirateView.customFrames(context).isEmpty()) {
-            current = PirateView.customFrames(context).get(0);   // a frame set: show its first frame
-        }
-        if (req.method.equals("GET")) {
-            if (current == null) {
-                send(out, 404, "text/plain", "Not found".getBytes("UTF-8"));
-                return;
-            }
-            String n = current.getName();
-            send(out, 200, "image/" + n.substring(n.lastIndexOf('.') + 1), readFile(current));
-            return;
-        }
-        String rawName = req.query.get("name");
-        if (req.method.equals("POST") && rawName != null && rawName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-            String problem = unzipFrames(req.body, dir);
-            if (problem != null) {
-                send(out, 400, "text/plain", problem.getBytes("UTF-8"));
-                return;
-            }
-            sendJson(out, state());
-            return;
-        }
-        if (req.method.equals("POST")) {
-            int frames;
-            try {
-                frames = Integer.parseInt(req.query.get("frames"));
-            } catch (Exception e) {
-                frames = 0;
-            }
-            String name = safeName(req.query.get("name"));
-            String ext = name == null ? "" : name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
-            if (frames < 1 || frames > 99 || !(ext.equals("png") || ext.equals("gif") || ext.equals("webp"))) {
-                send(out, 400, "text/plain", "Needs a PNG, GIF or WebP and 1 to 99 frames".getBytes("UTF-8"));
-                return;
-            }
-            if (req.body.length == 0) {
-                send(out, 400, "text/plain", "Empty upload".getBytes("UTF-8"));
-                return;
-            }
-            clearDir(dir);
-            dir.mkdirs();
-            FileOutputStream fos = new FileOutputStream(new File(dir, "walk_" + frames + "." + ext));
-            try {
-                fos.write(req.body);
-            } finally {
-                fos.close();
-            }
-        } else if (req.method.equals("DELETE")) {
-            clearDir(dir);
+    // Streams the upload into the videos folder, then takes a still from it for the TV and the page.
+    private void uploadVideo(Request req, OutputStream out) throws Exception {
+        File target = videoFile(req.query.get("name"));
+        String refusal = null;
+        if (req.stream == null) {
+            refusal = "No file";
+        } else if (target == null) {
+            refusal = "Needs a video file: MP4, M4V, MOV, MKV, WebM or 3GP";
         } else {
-            send(out, 405, "text/plain", "Method not allowed".getBytes("UTF-8"));
+            target.getParentFile().mkdirs();
+            if (target.getParentFile().getUsableSpace() < req.streamLength + 100L * 1024 * 1024) {
+                refusal = "Not enough space on the TV for that video";
+            }
+        }
+        if (refusal != null) {
+            if (req.stream != null) {
+                drain(req.stream);
+            }
+            send(out, 400, "text/plain", refusal.getBytes("UTF-8"));
             return;
         }
+        File part = new File(target.getPath() + ".part");
+        FileOutputStream fos = new FileOutputStream(part);
+        try {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = req.stream.read(buf)) > 0) {
+                fos.write(buf, 0, n);
+            }
+        } finally {
+            fos.close();
+        }
+        if (part.length() != req.streamLength || !part.renameTo(target)) {
+            part.delete();
+            send(out, 500, "text/plain", "The upload was cut short".getBytes("UTF-8"));
+            return;
+        }
+        makeStill(target);
+        if (FireplaceTheme.videos(context).size() == 1) {
+            FireplaceTheme.select(context, target.getName());
+        }
+        Remote.settingsChanged();
         sendJson(out, state());
     }
 
-    /**
-     * A ZIP of separate walk frames, one image per frame, named by direction and number, e.g.
-     * walk_right_1.png ... walk_left_1.png, walk_front_1.png, walk_back_1.png (also "side"
-     * for right, "down"/"toward" for front, "up"/"away" for back). Saved as f_right_01.png
-     * and so on. Returns a reason if it can't be used, or null.
-     */
-    private static String unzipFrames(byte[] zip, File dir) throws Exception {
-        java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip));
-        java.util.Map<String, java.util.TreeMap<Integer, byte[]>> sets = new java.util.HashMap<String, java.util.TreeMap<Integer, byte[]>>();
-        java.util.regex.Pattern number = java.util.regex.Pattern.compile("(\\d+)(?!.*\\d)");
-        int count = 0;
-        java.util.zip.ZipEntry e;
+    private static void makeStill(File video) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
         try {
-            while ((e = in.getNextEntry()) != null) {
-                String name = e.getName();
-                String base = name.substring(name.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
-                int dot = base.lastIndexOf('.');
-                if (e.isDirectory() || base.startsWith(".") || dot < 0 || !Arrays.asList("png", "gif", "webp").contains(base.substring(dot + 1))) {
-                    continue;
-                }
-                if (++count > 96) {
-                    return "Too many frames (up to 96)";
-                }
-                String stem = base.substring(0, dot);
-                String set = stem.contains("right") || stem.contains("side") ? "right"
-                        : stem.contains("left") ? "left"
-                        : stem.contains("front") || stem.contains("down") || stem.contains("toward") ? "front"
-                        : stem.contains("back") || stem.contains("up") || stem.contains("away") ? "back"
-                        : "right";
-                java.util.regex.Matcher m = number.matcher(stem);
-                int index = m.find() ? Math.min(999, Integer.parseInt(m.group(1).length() > 6 ? "999" : m.group(1))) : count;
-                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-                byte[] chunk = new byte[16384];
-                int n;
-                while ((n = in.read(chunk)) > 0) {
-                    buf.write(chunk, 0, n);
-                    if (buf.size() > 1024 * 1024) {
-                        return "A frame is over 1 MB: " + base;
-                    }
-                }
-                java.util.TreeMap<Integer, byte[]> frames = sets.get(set);
-                if (frames == null) {
-                    frames = new java.util.TreeMap<Integer, byte[]>();
-                    sets.put(set, frames);
-                }
-                frames.put(index, buf.toByteArray());
-            }
-        } finally {
-            in.close();
-        }
-        if (!sets.containsKey("right") && !sets.containsKey("left")) {
-            return "No walking frames found: name them with right or left, e.g. walk_right_1.png";
-        }
-        clearDir(dir);
-        dir.mkdirs();
-        for (java.util.Map.Entry<String, java.util.TreeMap<Integer, byte[]>> set : sets.entrySet()) {
-            int k = 1;
-            for (byte[] frame : set.getValue().values()) {
-                if (k > 32) {
-                    break;
-                }
-                FileOutputStream fos = new FileOutputStream(new File(dir, String.format(Locale.ROOT, "f_%s_%02d.png", set.getKey(), k++)));
+            r.setDataSource(video.getPath());
+            android.graphics.Bitmap frame = r.getFrameAtTime(1000000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame != null) {
+                float s = Math.min(1f, 1280f / Math.max(1, frame.getWidth()));
+                android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(frame,
+                        Math.max(1, Math.round(frame.getWidth() * s)), Math.max(1, Math.round(frame.getHeight() * s)), true);
+                FileOutputStream o = new FileOutputStream(FireplaceTheme.still(video));
                 try {
-                    fos.write(frame);
+                    small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, o);
                 } finally {
-                    fos.close();
+                    o.close();
                 }
             }
-        }
-        return null;
-    }
-
-    private static void clearDir(File dir) {
-        File[] old = dir.listFiles();
-        if (old != null) {
-            for (File f : old) {
-                f.delete();
+        } catch (Throwable ignored) {
+            // no still: the TV shows black until the first frame
+        } finally {
+            try {
+                r.release();
+            } catch (Throwable ignored) {
+                // nothing to free
             }
         }
     }
@@ -742,21 +650,10 @@ class RemoteServer extends Thread {
             } finally {
                 fos.close();
             }
-            if (dir.equals(photosDir())) {
-                // Who sent it, when it was taken and how it looks, for the slideshow's choices.
-                long taken = 0;
-                try {
-                    taken = Long.parseLong(req.query.get("taken"));
-                } catch (Exception ignored) {
-                    taken = 0;
-                }
-                PhotoInfo.analyse(file, req.query.get("from"), taken);
-            }
             Remote.backgroundsChanged();
             sendJson(out, state());
         } else if (req.method.equals("DELETE")) {
             file.delete();
-            PhotoInfo.sidecar(file).delete();
             Remote.backgroundsChanged();
             sendJson(out, state());
         } else {

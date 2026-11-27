@@ -17,7 +17,7 @@ import java.util.TimeZone;
  *                            rain or snow starts or stops, and a warning when pavements are
  *                            likely icy (wet, then freezing)
  *   evenings (18:00–02:00)   Tomorrow: the morning's weather, the day's high, sunrise, and
- *                            whether it's a red day, and whose name day it is
+ *                            and whose name day it is
  *
  * Nothing the rest of the day, and nothing without a recent forecast.
  */
@@ -70,7 +70,7 @@ final class Glance {
         return out;
     }
 
-    /** Tomorrow (or, after midnight, today): the morning's weather, the high, sunrise, red day, name days. */
+    /** Tomorrow (or, after midnight, today): the morning's weather, the high, sunrise, name days. */
     static List<String> tomorrow(Context context, Weather.Now w, Date now) {
         List<String> out = new ArrayList<String>();
         if (!usable(w)) {
@@ -99,10 +99,6 @@ final class Glance {
         }
         if (sunrise != null) {
             out.add("Sunrise " + sunrise);
-        }
-        Holidays.Day red = Holidays.on(tomorrow);
-        if (red != null) {
-            out.add("Red day: " + red.name);
         }
         String names = NameDays.on(context, tomorrow);
         if (names != null) {

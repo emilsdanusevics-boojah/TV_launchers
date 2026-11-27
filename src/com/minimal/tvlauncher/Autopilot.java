@@ -8,14 +8,14 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Picks the launcher by itself: one by day, another after sunset, and another on Latvia's red
- * days (all three set on the phone page). It only changes launcher when the home screen comes
- * back or ambient mode starts, never while someone is using it.
+ * Picks the launcher by itself: Rīts in the morning (until 11:00), one launcher by day and
+ * another after sunset, optionally another on rainy or snowy evenings (all set on the phone
+ * page). It only changes launcher when the home screen comes back, or after a while without
+ * the remote, never while someone is using it. The Fireplace is skipped until it has a video.
  *
  * Choosing a launcher by hand (from a menu or the phone) wins until the next change of period,
- * e.g. pick Photos in the evening and it stays until tomorrow morning. Choose the same one in
- * the same part of the day twice (on different days) and Autopilot learns it: from then on
- * that's the launcher for that part of the day.
+ * e.g. pick Monkey Island in the evening and it stays until tomorrow morning. Choose the same
+ * one in the same part of the day twice (on different days) and Autopilot learns it.
  */
 final class Autopilot {
 
@@ -32,30 +32,30 @@ final class Autopilot {
         return prefs(context).getBoolean("autopilot", true);
     }
 
+    // A saved choice for a launcher that's since been removed counts as the default.
+    private static String valid(String id, String fallback) {
+        return id.equals(NONE) || java.util.Arrays.asList(MainActivity.LAUNCHER_IDS).contains(id) ? id : fallback;
+    }
+
     static String day(Context context) {
-        return prefs(context).getString("autopilot_day", "photos");
+        return valid(prefs(context).getString("autopilot_day", "monkey_island"), "monkey_island");
     }
 
     static String evening(Context context) {
-        return prefs(context).getString("autopilot_evening", "fireplace");
+        return valid(prefs(context).getString("autopilot_evening", "fireplace"), "fireplace");
     }
 
-    /** The launcher for mornings (05:00–10:00), or NONE to keep to the time of day. */
+    /** The launcher for mornings (05:00–11:00), or NONE to keep to the time of day. */
     static String morning(Context context) {
-        return prefs(context).getString("autopilot_morning", "rits");
+        return valid(prefs(context).getString("autopilot_morning", "rits"), "rits");
     }
 
     /** The launcher for rainy or snowy evenings, or NONE to keep to the evening one. */
     static String weather(Context context) {
-        return prefs(context).getString("autopilot_weather", "window");
+        return valid(prefs(context).getString("autopilot_weather", NONE), NONE);
     }
 
-    /** The red-day launcher, or NONE to keep to the time of day. */
-    static String holiday(Context context) {
-        return prefs(context).getString("autopilot_holiday", "monkey_island");
-    }
-
-    // Which part of the day it is, e.g. "2026-11-18 holiday", "2026-11-19 evening". Evenings
+    // Which part of the day it is, e.g. "2026-11-19 morning", "2026-11-19 evening". Evenings
     // that run past midnight count as the day they started.
     private static String period(Context context, Date now, StringBuilder launcher) {
         boolean dark = DayArc.dark(now);
@@ -66,15 +66,9 @@ final class Autopilot {
             day = new Date(now.getTime() - 12L * 60 * 60 * 1000);   // after midnight: yesterday's evening
         }
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(day);
-        boolean holidays = prefs(context).getBoolean("holidays", true);
-        String red = holiday(context);
-        if (holidays && !NONE.equals(red) && Holidays.today() != null) {
-            launcher.append(red);
-            return date + " holiday";
-        }
         int hour = c.get(java.util.Calendar.HOUR_OF_DAY);
         String morning = morning(context);
-        if (hour >= 5 && hour < 10 && !NONE.equals(morning)) {
+        if (hour >= 5 && hour < 11 && !NONE.equals(morning)) {
             launcher.append(morning);
             return date + " morning";
         }
@@ -102,6 +96,9 @@ final class Autopilot {
             return null;   // picked by hand earlier in this period
         }
         String id = want.toString();
+        if (id.equals("fireplace") && FireplaceTheme.videos(context).isEmpty()) {
+            id = "apartment";   // nothing to play yet: the room instead
+        }
         if (id.equals(current) || !java.util.Arrays.asList(MainActivity.LAUNCHER_IDS).contains(id)) {
             return null;
         }
@@ -120,12 +117,11 @@ final class Autopilot {
         String learned = null;
         if (enabled(context) && !id.equals(want.toString())) {
             String date = period.substring(0, period.indexOf(' '));
-            String slot = period.substring(period.indexOf(' ') + 1);   // day, evening or holiday
+            String slot = period.substring(period.indexOf(' ') + 1);   // morning, day, evening or weather
             String last = p.getString("autopilot_learn_" + slot, "");
             if (last.endsWith("|" + id) && !last.startsWith(date + "|")) {
                 e.putString("autopilot_" + slot, id).remove("autopilot_learn_" + slot);
-                learned = "Autopilot will use " + name(id) + (slot.equals("holiday") ? " on red days"
-                        : slot.equals("morning") ? " in the mornings"
+                learned = "Autopilot will use " + name(id) + (slot.equals("morning") ? " in the mornings"
                         : slot.equals("weather") ? " on rainy evenings" : slot.equals("evening") ? " after sunset" : " by day")
                         + " from now on";
             } else {
