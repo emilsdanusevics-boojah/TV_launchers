@@ -498,6 +498,9 @@ class RemoteServer extends Thread {
             String[] info = videoInfo(f);
             v.put("codec", info[0]).put("width", Integer.parseInt(info[1])).put("height", Integer.parseInt(info[2]))
                     .put("playable", Boolean.parseBoolean(info[3]));
+            long dur = Long.parseLong(info[4]);
+            long[] part = VideoPlayerView.playedPart(dur);
+            v.put("durationMs", dur).put("playFromMs", part[0]).put("playToMs", part[1] == 0 ? dur : part[1]);
             videos.put(v);
         }
         state.put("videos", videos);
@@ -598,7 +601,7 @@ class RemoteServer extends Thread {
         if (cached != null) {
             return cached;
         }
-        String[] out = {"unknown", "0", "0", "false"};
+        String[] out = {"unknown", "0", "0", "false", "0"};
         android.media.MediaExtractor x = new android.media.MediaExtractor();
         try {
             x.setDataSource(f.getPath());
@@ -611,6 +614,7 @@ class RemoteServer extends Thread {
                 out[0] = codecName(mime);
                 out[1] = String.valueOf(fmt.containsKey(android.media.MediaFormat.KEY_WIDTH) ? fmt.getInteger(android.media.MediaFormat.KEY_WIDTH) : 0);
                 out[2] = String.valueOf(fmt.containsKey(android.media.MediaFormat.KEY_HEIGHT) ? fmt.getInteger(android.media.MediaFormat.KEY_HEIGHT) : 0);
+                out[4] = String.valueOf(durationMs(f));
                 // Lollipop's check refuses any format that names a frame rate: leave it out.
                 if (fmt.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) {
                     fmt.setString(android.media.MediaFormat.KEY_FRAME_RATE, null);
@@ -626,6 +630,23 @@ class RemoteServer extends Thread {
         }
         videoInfos.put(key, out);
         return out;
+    }
+
+    private static long durationMs(File f) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getPath());
+            String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return d == null ? 0 : Long.parseLong(d);
+        } catch (Throwable e) {
+            return 0;
+        } finally {
+            try {
+                r.release();
+            } catch (Throwable ignored) {
+                // nothing to free
+            }
+        }
     }
 
     private static String codecName(String mime) {
@@ -645,7 +666,9 @@ class RemoteServer extends Thread {
         android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
         try {
             r.setDataSource(video.getPath());
-            android.graphics.Bitmap frame = r.getFrameAtTime(1000000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            long from = VideoPlayerView.playedPart(d == null ? 0 : Long.parseLong(d))[0];   // a frame from the part that plays
+            android.graphics.Bitmap frame = r.getFrameAtTime((from + 1000) * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
             if (frame != null) {
                 float s = Math.min(1f, 1280f / Math.max(1, frame.getWidth()));
                 android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(frame,

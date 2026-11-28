@@ -9,7 +9,8 @@ import android.widget.FrameLayout;
 
 /**
  * Plays one of the Fireplace's uploaded videos, looping and silent, filling the screen (cropped
- * to fit, never stretched). Uses Android's own media player, which copes with whatever phones
+ * to fit, never stretched), leaving out the first and last ten minutes (see {@link #TRIM_MS}):
+ * long recordings usually start and end with setting up and packing away. Uses Android's own media player, which copes with whatever phones
  * and cameras record: MP4 or MOV, variable frame rates, rotation, odd containers. If the TV
  * can't play a file, {@link Listener#onError} says so instead of the screen staying black.
  */
@@ -23,7 +24,14 @@ final class VideoPlayerView extends FrameLayout implements SurfaceHolder.Callbac
         void onError(String why);
     }
 
+    /** Cut from each end of a video. */
+    static final long TRIM_MS = 10 * 60 * 1000;
+    /** Only videos that still have at least this much left are trimmed; shorter ones play whole. */
+    static final long MIN_LEFT_MS = 5 * 60 * 1000;
+
     private final SurfaceView surface;
+    private final android.os.Handler handler = new android.os.Handler();
+    private long startMs, endMs;   // the part that plays; endMs 0 = to the end
     private final Listener listener;
     private MediaPlayer player;
     private String path = "";
@@ -84,7 +92,16 @@ final class VideoPlayerView extends FrameLayout implements SurfaceHolder.Callbac
         try {
             p.setDataSource(path);
             p.setDisplay(surface.getHolder());
-            p.setLooping(true);
+            p.setLooping(false);   // looped by hand, between the trimmed ends
+            p.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer mp) {
+                    if (mp == player) {
+                        mp.seekTo((int) startMs);
+                        mp.start();
+                    }
+                }
+            });
             p.setVolume(0f, 0f);   // silent
             p.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
                 @Override
@@ -114,9 +131,18 @@ final class VideoPlayerView extends FrameLayout implements SurfaceHolder.Callbac
             p.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 @Override
                 public void onPrepared(MediaPlayer mp) {
-                    if (mp == player) {
-                        mp.start();
+                    if (mp != player) {
+                        return;
                     }
+                    long[] part = playedPart(mp.getDuration());
+                    startMs = part[0];
+                    endMs = part[1];
+                    if (startMs > 0) {
+                        mp.seekTo((int) startMs);
+                    }
+                    mp.start();
+                    handler.removeCallbacks(watch);
+                    handler.postDelayed(watch, 500);
                 }
             });
             p.prepareAsync();
@@ -126,7 +152,35 @@ final class VideoPlayerView extends FrameLayout implements SurfaceHolder.Callbac
         }
     }
 
+    /** {start, end} in ms of what plays from a video this long (end 0 = to the end). */
+    static long[] playedPart(long durationMs) {
+        if (durationMs > 2 * TRIM_MS + MIN_LEFT_MS) {
+            return new long[] {TRIM_MS, durationMs - TRIM_MS};
+        }
+        return new long[] {0, 0};
+    }
+
+    // Back to the start of the played part when it reaches its end.
+    private final Runnable watch = new Runnable() {
+        @Override
+        public void run() {
+            MediaPlayer p = player;
+            if (p == null) {
+                return;
+            }
+            try {
+                if (endMs > 0 && p.getCurrentPosition() >= endMs) {
+                    p.seekTo((int) startMs);
+                }
+            } catch (IllegalStateException ignored) {
+                // being released
+            }
+            handler.postDelayed(this, 250);
+        }
+    };
+
     private void stop() {
+        handler.removeCallbacks(watch);
         if (player != null) {
             try {
                 player.release();

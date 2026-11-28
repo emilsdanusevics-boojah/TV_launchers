@@ -153,7 +153,7 @@
     <div id="videos"></div>
     <label class="upload"><input type="file" id="videoFiles" accept="video/*,.mp4,.m4v,.mov,.mkv,.webm"><span>Upload a video</span></label>
     <progress id="videoProgress" max="1" value="0" hidden style="width: 100%; margin-top: 10px"></progress>
-    <p class="hint">Your own videos for the Fireplace launcher, looping and silent: a fire, rain on a window, an aquarium. Tap one to play it on the TV. On the TV, Left and Right switch between them while the app strip is hidden. MP4 (H.264) at 1080p or less plays best; a loop that starts and ends on the same frame looks seamless. Keep the TV on the home screen while uploading.</p>
+    <p class="hint">Your own videos for the Fireplace launcher, looping and silent: a fire, rain on a window, an aquarium. Tap one to play it on the TV. On the TV, Left and Right switch between them while the app strip is hidden. The first and last 10 minutes are skipped (videos under 25 minutes play whole). MP4 (H.264) at 1080p or less plays best; a loop that starts and ends on the same frame looks seamless. Keep the TV on the home screen while uploading.</p>
   </section>
 
   <section>
@@ -627,7 +627,9 @@ function renderVideos() {
     const fmt = document.createElement("small");
     fmt.style.display = "block";
     fmt.style.color = v.playable ? "var(--muted)" : "#d9534f";
+    const clock = (ms) => { const m = Math.floor(ms / 60000); return (m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") : m) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"); };
     fmt.textContent = v.codec + (v.width ? " · " + v.width + "×" + v.height : "")
+      + (v.durationMs ? (v.playFromMs > 0 ? " · plays " + clock(v.playFromMs) + "–" + clock(v.playToMs) + " of " + clock(v.durationMs) : " · " + clock(v.durationMs) + ", plays whole (too short to trim)") : "")
       + (v.playable ? "" : " · this TV can't decode it. Convert to MP4 (H.264, 1080p) and upload again");
     t.appendChild(fmt);
     pick.appendChild(t);
