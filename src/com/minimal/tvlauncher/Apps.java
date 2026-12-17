@@ -24,7 +24,10 @@ final class Apps {
     private Apps() {
     }
 
-    /** The apps to show, in order, as chosen in AppList. Apps that aren't installed are skipped. */
+    /**
+     * The apps to show, in order, as chosen in AppList (apps that aren't installed are skipped),
+     * then the HDMI 1 button, so it sits at the end of every launcher's app bar.
+     */
     static List<Entry> load(Context context) {
         Map<String, AppList.Installed> installed = new HashMap<String, AppList.Installed>();
         for (AppList.Installed app : AppList.installed(context)) {
@@ -41,6 +44,7 @@ final class Apps {
                 result.add(entry);
             }
         }
+        result.add(Hdmi.entry());
         return result;
     }
 
@@ -54,6 +58,9 @@ final class Apps {
     }
 
     static boolean launch(Context context, Entry app) {
+        if (Hdmi.isHdmi(app)) {
+            return Hdmi.switchToHdmi1(context);
+        }
         return start(context, new Intent(Intent.ACTION_MAIN)
                 .addCategory(app.category)
                 .setComponent(app.component)
@@ -61,12 +68,18 @@ final class Apps {
     }
 
     static boolean openAppInfo(Context context, Entry app) {
+        if (Hdmi.isHdmi(app)) {
+            return false;   // not an app
+        }
         return start(context, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", app.component.getPackageName(), null)));
     }
 
     /** Stops the app if it is running in the background. */
     static void close(Context context, Entry app) {
+        if (Hdmi.isHdmi(app)) {
+            return;
+        }
         ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         am.killBackgroundProcesses(app.component.getPackageName());
     }

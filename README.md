@@ -44,6 +44,10 @@ A launcher just for listening to Spotify: a record turning at 33⅓ rpm with the
 
 Over the other launchers, when Spotify plays the record is shown on top; over **Fireplace** and **Apartment** it's a small record in the corner instead (switchable on the phone page). Back hides it until the music next starts.
 
+## HDMI 1 button
+
+Every launcher's app bar ends with an **HDMI 1** button (in Monkey Island it's the last item in the inventory). It asks the TV to switch to its HDMI 1 input, using the input list Android TV keeps: an input labelled "HDMI 1" if there is one, otherwise the first HDMI port. If the TV's own player won't switch from another app, it opens the TV's input picker instead and says "Choose HDMI 1 here". Press **Home** to come back.
+
 ## Automatic
 
 - **Autopilot** picks the launcher: Rīts until 11:00, then Monkey Island by day and Fireplace after sunset, and optionally another on rainy or snowy evenings (all changeable on the phone page). It switches only when the home screen comes back, or after 10 minutes without the remote, never while you're using it. Choosing a launcher yourself holds until the next part of the day; choosing the same one in the same part of the day twice teaches it.
